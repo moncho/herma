@@ -37,7 +37,7 @@ const (
 
 func hook(ctx context.Context, cfg config, args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	if len(args) == 0 {
-		return errors.New("usage: herma hook install --client claude|codex|both [--dir CHECKOUT] | herma hook session-start [--client claude|codex] | herma hook refresh [--seen STATE]")
+		return errors.New("usage: herma hook install --client claude|codex|both [--dir CHECKOUT] | herma hook session-start [--client claude|codex] | herma hook refresh [--seen STATE] | herma hook peers [--after CURSOR] [--session ID]")
 	}
 	switch args[0] {
 	case "install":
@@ -60,6 +60,8 @@ func hook(ctx context.Context, cfg config, args []string, stdin io.Reader, stdou
 			return err
 		}
 		return refreshPrinciples(ctx, cfg, *seen, stdout)
+	case "peers":
+		return peersCommand(ctx, cfg, args[1:], stdout, stderr)
 	default:
 		return fmt.Errorf("unknown hook command %q", args[0])
 	}

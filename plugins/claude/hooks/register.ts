@@ -17,6 +17,45 @@ type State = {
   timer?: Timer
   seen?: string
   changed?: { seen: string; context: string }
+  // The change feed position up to which this session knows what other
+  // sessions did to the project's tasks; unset outside a bound checkout.
+  cursor?: number
+}
+
+const PEERS_TIMEOUT_MS = 6_000
+
+// isCommit says whether a Bash command runs `git commit` in any of its parts.
+export function isCommit(command: unknown): boolean {
+  if (typeof command !== 'string') return false
+  return command.split(/&&|\|\||[;|\n]/).some(part => /(^|\s)git(\s+\S+)*?\s+commit(\s|$)/.test(part))
+}
+
+// peers asks herma what other sessions did to the project's open tasks after
+// the cursor, or, without one, where the feed stands now. Best effort: on any
+// failure it answers undefined and the caller goes on as if nothing changed.
+async function peers($: EngineInterface, state: State, cursor?: number): Promise<{ cursor: number; context: string } | undefined> {
+  try {
+    const argv = [...state.base, 'hook', 'peers', '--session', await $.session.id()]
+    if (cursor !== undefined) argv.push('--after', String(cursor))
+    const ran = await $.process.run(argv, { env: CLEARED_ENV, timeoutMs: PEERS_TIMEOUT_MS })
+    if (ran.exitCode !== 0) return undefined
+    const doc = JSON.parse(ran.stdout) as { cursor?: unknown; context?: unknown }
+    if (typeof doc?.cursor !== 'number') return undefined
+    return { cursor: doc.cursor, context: typeof doc.context === 'string' ? doc.context : '' }
+  } catch {
+    return undefined
+  }
+}
+
+// checkBeforeCommit holds a commit once when other sessions changed open
+// tasks in the project since this session last looked: the model reads what
+// changed and runs the commit again, which then goes through.
+async function checkBeforeCommit($: EngineInterface, state: State): Promise<string | undefined> {
+  if (state.cursor === undefined) return undefined
+  const found = await peers($, state, state.cursor)
+  if (!found) return undefined
+  state.cursor = found.cursor
+  return found.context === '' ? undefined : `${found.context}Run the commit again to go on.`
 }
 
 const REFRESH_MS = 60_000
@@ -157,6 +196,7 @@ export const register: Register = (on, options) => {
       keepFresh($, state)
     }
     if (isUsable(status)) {
+      state.cursor = (await peers($, state))?.cursor
       await $.tool.register(RECALL_TOOL)
       await $.tool.register(GET_TOOL)
     }
@@ -171,6 +211,12 @@ export const register: Register = (on, options) => {
     state.changed = undefined
     state.seen = changed.seen
     return next({ ...e, context: [...(e.context ?? []), changed.context] })
+  })
+
+  on('tool.call', { tool: 'Bash' }, async ($, e, next) => {
+    if (!isCommit((e as unknown as Record<string, unknown>).command)) return next(e)
+    const held = await checkBeforeCommit($, state)
+    return held ? { deny: held } : next(e)
   })
 
   on('tool.call', { tool: 'mcp__herma__recall' }, ($, e) => serve($, state, o, recallArgs(e as unknown as Record<string, unknown>)))

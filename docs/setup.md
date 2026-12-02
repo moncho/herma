@@ -261,6 +261,19 @@ of them; the changed principles then reach the model with the next prompt, so a
 principle accepted mid-session applies without a restart. Codex sessions, and
 Claude sessions without the plugin, pick changes up at their next session start.
 
+The plugin tells herma which session and model it writes for: it sets
+`HERMA_SESSION` and `HERMA_MODEL` for every command the session runs, so the
+records the model writes through `herma` carry them (see
+[records](usage.md#records)).
+
+Before a `git commit` in a bound checkout, the plugin runs
+`herma hook peers`, which lists the open tasks in the project that other
+sessions changed since this session last looked. When there are any, the
+commit is held once: the model reads the list and runs the commit again, which
+then goes through. Writes that report no session, such as Codex's, count as
+another session's. The check pulls from the change feed only at that moment,
+and a herma that cannot answer within six seconds lets the commit through.
+
 The plugin also carries the `/herma:review-principles` workflow. It reviews a
 diff (the current branch against the default branch plus uncommitted work, or
 the git range or PR reference given as its argument) against the accepted

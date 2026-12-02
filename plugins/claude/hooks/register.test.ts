@@ -1,9 +1,10 @@
 import { expect, mock, test } from 'claude-code/testing'
+import { isCommit } from './register'
 
 const options = { herma: '/herma/bin/herma', credentials: '/herma/.herma/credentials.json', identity: 'local-agent', url: 'http://127.0.0.1:9999' }
 const base = ['/herma/bin/herma', '--url', 'http://127.0.0.1:9999', '--credentials', '/herma/.herma/credentials.json', '--identity', 'local-agent']
 const cleared = { HERMA_TOKEN: '', HERMA_IDENTITY: '', HERMA_CREDENTIALS: '', HERMA_SOCKET: '', HERMA_URL: '' }
-const SUBCOMMANDS = ['status', 'recall', 'get', 'refresh']
+const SUBCOMMANDS = ['status', 'recall', 'get', 'refresh', 'peers']
 
 // sub names the herma subcommand an argv runs.
 const sub = (argv: readonly string[]) => argv.find(a => SUBCOMMANDS.includes(a)) ?? ''
@@ -306,4 +307,62 @@ test('a herma without hook refresh leaves prompts alone', { options }, async ($:
   await clock.settle()
   await $.prompt.submit({ text: 'hello' })
   expect(entered).toEqual([undefined])
+})
+
+test('isCommit finds git commit in any part of a command', () => {
+  for (const command of ['git commit -m x', 'git add . && git commit -q -F -', 'git -c user.name=a commit --amend', 'cd repo; git commit']) {
+    expect(isCommit(command)).toBe(true)
+  }
+  for (const command of ['git status', 'git commit-tree abc', 'echo commit', 'gitk commit', undefined]) {
+    expect(isCommit(command)).toBe(false)
+  }
+})
+
+test('a commit is held once when other sessions changed open tasks', { options }, async ($: any, on: any) => {
+  const calls: string[][] = []
+  const answers: Record<string, { exitCode: number; stdout: string }> = {
+    status: { exitCode: 0, stdout: bound },
+    peers: { exitCode: 0, stdout: '{"cursor":7}' },
+  }
+  fakeHerma(on, answers, calls)
+  on('session.id', () => ({ value: 'session-a' }))
+  const ran: string[] = []
+  on('tool.call', { tool: 'Bash' }, (_$: unknown, e: { command: string }) => {
+    ran.push(e.command)
+    return { result: { stdout: '', stderr: '', interrupted: false } }
+  })
+  engine(on)
+  await $.session.start(start)
+  expect(calls.find(c => sub(c) === 'peers')).toEqual([...base, 'hook', 'peers', '--session', 'session-a'])
+
+  // Other commands never ask.
+  await $.tool.call({ tool: 'Bash', command: 'git status' })
+  expect(calls.filter(c => sub(c) === 'peers').length).toBe(1)
+
+  answers.peers = { exitCode: 0, stdout: JSON.stringify({ cursor: 9, context: 'herma: other sessions changed\n- Refactor [open]\n' }) }
+  const held = await $.tool.call({ tool: 'Bash', command: 'git commit -m x' })
+  expect(held.deny).toBe('herma: other sessions changed\n- Refactor [open]\nRun the commit again to go on.')
+  expect(calls.at(-1)).toEqual([...base, 'hook', 'peers', '--session', 'session-a', '--after', '7'])
+  expect(ran).toEqual(['git status'])
+
+  answers.peers = { exitCode: 0, stdout: '{"cursor":9,"context":""}' }
+  const again = await $.tool.call({ tool: 'Bash', command: 'git commit -m x' })
+  expect(again.deny).toBe(undefined)
+  expect(calls.at(-1)).toEqual([...base, 'hook', 'peers', '--session', 'session-a', '--after', '9'])
+  expect(ran).toEqual(['git status', 'git commit -m x'])
+
+  // A herma that cannot answer lets the commit through.
+  answers.peers = { exitCode: 1, stdout: '' }
+  expect((await $.tool.call({ tool: 'Bash', command: 'git commit -m y' })).deny).toBe(undefined)
+  expect(ran.at(-1)).toBe('git commit -m y')
+})
+
+test('outside a bound checkout commits are never held', { options }, async ($: any, on: any) => {
+  const calls: string[][] = []
+  fakeHerma(on, { status: { exitCode: 0, stdout: JSON.stringify({ bound: false, server: 'ok', identity: 'claude-agent', role: 'agent', review: { total: 0 }, backup: { enabled: false } }) } }, calls)
+  on('tool.call', { tool: 'Bash' }, () => ({ result: { stdout: '', stderr: '', interrupted: false } }))
+  engine(on)
+  await $.session.start(start)
+  expect((await $.tool.call({ tool: 'Bash', command: 'git commit -m x' })).deny).toBe(undefined)
+  expect(calls.filter(c => sub(c) === 'peers')).toEqual([])
 })

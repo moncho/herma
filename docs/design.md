@@ -102,7 +102,10 @@ when the file changes; an invalid file keeps the previous identities.
   and Codex. It syncs principles to the instruction files, adds the index of open
   work and knowledge in bound checkouts, refreshes at session boundaries, and fails open
   after a short deadline. It does not write a handoff automatically or watch
-  other sessions.
+  other sessions. The Claude plugin looks at them only before a commit: it
+  pulls the project's task changes since its last look and holds the commit
+  once if other sessions changed open tasks, so the server keeps no session
+  state.
 - No automatic ingestion, orchestration, issue-tracker synchronization, job
   scheduling or web interface. Agents record coordination changes explicitly.
   The change feed reports writes to whoever asks and runs nothing: a reader
