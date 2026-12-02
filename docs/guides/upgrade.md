@@ -25,8 +25,11 @@ go on: they say when an upgrade changes the database.
 On every machine that only connects to the server:
 
 ```sh
-sudo herma upgrade
+herma upgrade
 ```
+
+Use `sudo herma upgrade` when herma is in a folder that belongs to root, such
+as `/usr/local/bin`.
 
 It downloads the release, checks it and replaces the installed herma. It also
 refreshes the Claude Code plugin.
@@ -36,7 +39,7 @@ refreshes the Claude Code plugin.
 Last, on the machine that runs the server:
 
 ```sh
-sudo herma upgrade
+herma upgrade
 herma service restart
 ```
 

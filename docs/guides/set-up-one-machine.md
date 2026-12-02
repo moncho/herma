@@ -7,19 +7,16 @@ A *principle* is a short rule about how agents should work, such as "say what
 you checked". Agents propose principles; you, the *reviewer*, accept the ones
 you want. Only accepted principles reach your sessions.
 
-You need macOS, Go 1.27 or later, and a checkout of
-[herma](https://github.com/moncho/herma). For Linux, or to install without Go,
-see [installing herma](../reference/server.md#installing).
+You need macOS and Go 1.27 or later. For Linux, or to install without Go, see
+[installing herma](../reference/server.md#installing).
 
 ## 1. Install herma
 
-From the checkout:
-
 ```sh
-sudo make install
+go install github.com/moncho/herma/cmd/herma@latest
 ```
 
-This copies `herma` to `/usr/local/bin`, which belongs to root on most Macs.
+This puts `herma` in `$(go env GOPATH)/bin`, usually `~/go/bin`, with no `sudo`.
 Check it:
 
 ```sh
@@ -27,7 +24,7 @@ herma version
 ```
 
 ```text
-herma v0.4.0
+herma v0.5.1
 ```
 
 ## 2. Set it up
@@ -128,8 +125,10 @@ To try it without keeping it, reject it afterwards:
   [status line states](../reference/claude-plugin.md#status-line).
 - **Codex sessions get no principles.** Trust the hook in `/hooks`, then start
   a new session.
+- **`herma: command not found`.** `$(go env GOPATH)/bin` is not on your PATH.
+  Add `export PATH="$(go env GOPATH)/bin:$PATH"` to your shell profile.
 - **`herma setup` says it is a temporary build.** You ran it with `go run`.
-  Install with `sudo make install` and run `herma setup` again.
+  Install it as in step 1 and run `herma setup` again.
 
 Running `herma setup` again is safe: it keeps what is already there, and on a
 machine that joined another server it starts nothing. To remove

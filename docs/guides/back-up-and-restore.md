@@ -19,7 +19,7 @@ mkdir -p "$HOME/Library/Mobile Documents/com~apple~CloudDocs/herma-backups"
 
 macOS keeps background services out of iCloud Drive until you allow it. In
 System Settings → Privacy & Security → Full Disk Access, add
-`/usr/local/bin/herma`. Skip this step for a folder outside iCloud Drive.
+the installed herma (`which herma` shows where it is). Skip this step for a folder outside iCloud Drive.
 
 ## 3. Restart the service with backups on
 

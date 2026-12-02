@@ -34,12 +34,14 @@ keep dates out of status updates without being told again.
 With Go 1.27 or later:
 
 ```sh
-git clone https://github.com/moncho/herma && cd herma
-sudo make install      # put herma in /usr/local/bin
+go install github.com/moncho/herma/cmd/herma@latest   # into $(go env GOPATH)/bin; keep that on your PATH
 herma setup            # identities, background service, and the hook for Claude Code and Codex
 herma project bind     # in a repository: give it its own principles and index
 herma review           # see what agents propose
 ```
+
+Without Go, unpack a [release archive](https://github.com/moncho/herma/releases/latest)
+and put `herma` on your PATH.
 
 On Linux, `herma setup` does everything except start the background service:
 keep `herma serve` running yourself, or under your service manager.
