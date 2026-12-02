@@ -38,12 +38,13 @@ able to find the same executable in future sessions.
 
 Use `--client claude` or `--client codex` to install for one client. Installation
 merges a synchronous SessionStart hook into `~/.claude/settings.json` and/or
-`~/.codex/hooks.json`, preserving existing settings and other hooks. Repeating
+`hooks.json` in the Codex home, preserving existing settings and other hooks. Repeating
 installation updates herma's own hook without duplicating it. If herma's hook or
 plugin options already name a different server, identity, credentials file or
 binary, installation changes nothing and says so, unless both the server and the
 identity were chosen (`--url` and `--identity`, or `HERMA_URL` and
-`HERMA_IDENTITY`); then it replaces them. Each client's hook
+`HERMA_IDENTITY`); then it replaces them. So to switch an installed hook to
+another identity, pass `--url` as well as `--identity`. Each client's hook
 runs `herma hook session-start --client CLIENT`. A hook installed before
 v0.1.0 lacks that flag; it still runs and asks to be reinstalled, so rerun
 `herma hook install` once to replace it. [Upgrading](server.md#upgrading-in-detail) says in which
@@ -60,8 +61,12 @@ sessions and worktrees.
 set up before the user-level hook keeps that checkout from running herma twice.
 The output lists the files it changed under `removed`; if a checkout's files
 cannot be changed, it reports `remove_warning` and still installs the plugin. The Codex
-home is `$CODEX_HOME` when set, else `~/.codex`; `hook install` does not handle a
-`CODEX_HOME` other than `~/.codex`.
+home is `$CODEX_HOME` when set, else `~/.codex`.
+
+The output ends with `permission_advice`: how to keep agents from reading the
+reviewer's token in the credentials file (in Claude Code, a `Read(...)` rule
+under `permissions.deny`; in Codex, keeping the credentials outside the
+writable workspace).
 
 In Codex, review and trust the installed hook once through `/hooks`. This is
 Codex's normal hook setup requirement, and a changed hook definition needs
@@ -132,7 +137,7 @@ Not all reviewed knowledge is loaded here. When a task touches past decisions or
 the trust and recall lines, a `Custom kinds: a, b (herma schema for fields)` line
 when the project has accepted custom kinds, then accepted principles and a
 section for each kind whose policy puts it in context. Built-in sections are
-open tasks, unresolved feedback, recent handoff notes and (with
+open tasks, unresolved feedback, recent notes and (with
 `--include-durable`) accepted knowledge. Custom kinds follow by name, each
 capped by its `max_records`. Empty sections are left out, and a custom kind's
 section appears only when at least one of its records fits the budget. A
@@ -185,8 +190,8 @@ To stop using herma in a checkout, delete `.herma-project.json` and
 session start.
 
 Other projects, archived records and accepted knowledge are excluded by
-default. `context --include-durable` adds accepted knowledge after the
-principles; proposed, rejected and superseded records never enter context and are
+default. `context --include-durable` adds accepted knowledge after tasks,
+feedback and notes, so it gets the budget they leave; proposed, rejected and superseded records never enter context and are
 available through `get`, `list`, search and export. The session hook does not
 include knowledge: `herma recall` finds it.
 
@@ -209,8 +214,8 @@ The session hook keeps them in each client's standing instructions:
   resume and compaction without using hook space. Hook context repeats a set once
   when it changed after the session loaded the file, and Claude's 10,000-character
   hook cap is never exceeded. If a binding is in your home directory, its
-  principles arrive in hook context instead of a rules file. A file is written
-  only when `~/.claude` exists.
+  principles arrive in hook context instead of a rules file. The global file is
+  written only when `~/.claude` exists.
 - **Codex:** global principles in a block of `AGENTS.md` in the Codex home
   (`$CODEX_HOME`, else `~/.codex`), written only when that folder exists. A bound
   checkout's principles come inline in the hook context.

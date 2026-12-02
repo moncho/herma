@@ -105,10 +105,6 @@ it back; restore from a snapshot instead.
   keeps the current files aside instead of deleting them.
 - **`"stale": true`, or `backup 2d ⚠` in the status line.** No snapshot
   succeeded lately. `herma backup status` shows the last error.
-- **`make service-start` fails with "Permission denied".** See
-  [set up herma on one machine](set-up-one-machine.md#if-something-goes-wrong),
-  and add `BACKUP_DIR=…` to `make service-plist`. Stop the running service
-  first with `launchctl bootout gui/$(id -u)/local.herma`.
 
 Intervals, retention, file names and the export limits are in
 [the server reference](../reference/server.md#backups-and-restore).

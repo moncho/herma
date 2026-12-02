@@ -139,17 +139,10 @@ To try it without keeping it, reject it afterwards:
 - **`connection refused` or "not running or reachable".** The service is not
   running. Run `make service-status`, then `make service-start` again. Your
   data stays on disk; do not run `herma init` again.
-- **`herma init` says the file exists.** You already have identities. Keep
-  them and go on to step 3.
+- **`herma init` says herma is already initialized.** You already have
+  identities. Keep them and go on to step 3.
 - **`make service-start` says "Run herma init first".** Run step 2.
-- **`make service-start` fails with "Permission denied".** It installs herma
-  again before starting it, and `/usr/local/bin` belongs to root. Do its other
-  two steps yourself, without `sudo`:
-
-  ```sh
-  make service-plist
-  launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.herma.plist
-  ```
+- **`make service-start` says "Install herma first".** Run step 1.
 - **The status line shows `herma ✗`.** Its message says why; see
   [status line states](../reference/claude-plugin.md#status-line).
 - **Codex sessions get no principles.** Trust the hook in `/hooks`, then start

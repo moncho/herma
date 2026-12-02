@@ -40,8 +40,9 @@ record ID. Use `--body-file notes.md` for multiline text, and comma-separated
 `--tags`, `--terms`, `--links` and `--sources`. An explicitly empty update flag clears that
 field. The API accepts arrays directly when a value itself contains a comma.
 
-Commands return JSON to standard output and errors to standard error with a
-nonzero exit code. `herma help` lists all commands, and `herma schema` describes the
+Commands print JSON to standard output, except `context`, `review`, `usage` and
+`principles`, which print text (as `list` and `get` do with `--format text`).
+Errors go to standard error with a nonzero exit code. `herma help` lists all commands, and `herma schema` describes the
 live API, record fields, filters and limits. Its `kinds` are grouped as
 `builtin`, `accepted`, `proposed`, `retired` and `rejected`; each entry lists the kind's
 name, statuses, default status, fields and policy, and custom kinds add their
@@ -88,8 +89,7 @@ Search uses SQLite FTS5 over title, body, search terms and the textual fields of
 custom kinds (`string`, `text`, `url` and `string-list`). Query words are treated as plain text
 and all must match. Matching is by tokenizer terms, not arbitrary substrings:
 Chinese or Japanese text without separators can be indexed as a whole run, so
-searching for an embedded word may miss it. Language-aware segmentation is not
-implemented yet. Filters are combined with AND. Lists default to 50 records
+searching for an embedded word may miss it. Filters are combined with AND. Lists default to 50 records
 and support up to 200 per page with `--limit` and `--offset`.
 
 ## Filtering and sorting
@@ -120,7 +120,8 @@ Values follow the field's write rules, so `rating>=four` on an integer field is
 an error, as is an unknown field or an operator the field's type does not
 accept. Because the value is trimmed, a text value with leading or trailing
 spaces can't be matched exactly. `has` matches one whole list item:
-`tags has a,b` looks for the item `a,b`, not for `a` and `b`. `!=` also matches
+`authors has a,b` looks for the item `a,b`, not for `a` and `b`. Only fields
+of the kind's schema can be filtered; built-in lists such as `tags` cannot. `!=` also matches
 records without the field. You can give at most 10 filters.
 
 `--sort` takes up to 3 comma-separated keys, such as `--sort -read_at,title`.

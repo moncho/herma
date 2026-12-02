@@ -13,7 +13,7 @@ two read-only tools. The status line shows, in every folder:
 | Backups disabled | `herma ✓ · backup off` |
 | No successful backup yet | `herma ✓ · backup none` |
 | `herma status` failed | `herma ✗` and the first line of the error |
-| Identity is a reviewer | `herma ✗ reviewer identity refused` |
+| Identity is not an agent | `herma ✗ ROLE identity refused`, such as `herma ✗ read-only identity refused` |
 | Options not from user settings | `herma ✗ herma options must come from user settings` |
 
 Backup ages show as minutes under an hour, hours under two days, then days. The
@@ -75,8 +75,8 @@ adds that folder to `env.CLAUDE_CODE_PLUGIN_DIRS` in `~/.claude/settings.json`
 credentials path; `identity`; and `url`, the server URL from `--url` or
 `HERMA_URL`), and allows `mcp__herma__recall` and `mcp__herma__get` under
 `permissions.allow`. Everything else in the file is kept, and repeating the
-command adds nothing twice. Run it again after upgrading herma to refresh the
-plugin. To work on the plugin itself, set `HERMA_CLAUDE_PLUGIN_DIR` to a
+command adds nothing twice. `herma upgrade` refreshes the plugin, and `herma upgrade --plugin` does only
+that. To work on the plugin itself, set `HERMA_CLAUDE_PLUGIN_DIR` to a
 checkout's `plugins/claude` and herma registers that folder instead; if it is
 missing, the command fails after installing the hook. With `HERMA_TOKEN`
 set, the plugin step is skipped, because the plugin needs a credentials file;
@@ -92,15 +92,15 @@ it shows `herma ✗ herma options must come from user settings` and runs nothing
 runs herma with exactly these options, clearing `HERMA_TOKEN`, `HERMA_IDENTITY`,
 `HERMA_CREDENTIALS`, `HERMA_SOCKET` and `HERMA_URL` from its environment, so it uses the
 agent identity and server you installed with. It shows an error instead of
-registering tools if that identity turns out to be a reviewer. It
-works only in the CLI: in the desktop app it shows `herma ✗` and offers no tools.
+registering tools if that identity turns out not to be an agent.
 
 ## Removing herma from Claude Code and Codex
 
 To remove the plugin, delete the herma path from `env.CLAUDE_CODE_PLUGIN_DIRS`, the
 `pluginConfigs.herma` entry (with its four options `herma`, `credentials`, `identity`
 and `url`) and the two `mcp__herma__` rules from
-`~/.claude/settings.json`, and delete `~/.config/herma/plugins/claude`. To remove
+`~/.claude/settings.json`, and delete `plugins/claude` in the data folder (`~/.config/herma` unless
+`HERMA_DIR` names another). To remove
 the hook as well, delete herma's SessionStart entry (its command ends in
 `# herma-managed:session-start:v2`) from `~/.claude/settings.json` and
 `~/.codex/hooks.json`, delete `~/.claude/rules/herma/global-principles.md`, and

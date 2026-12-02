@@ -12,17 +12,10 @@ Install herma from a checkout, then initialize and start it:
 ```sh
 make install          # copies bin/herma to /usr/local/bin; BINDIR=~/.local/bin picks another folder
 herma init
-herma identity add session-a
-herma identity add session-b
 herma serve
 ```
 
 Where `/usr/local/bin` belongs to root, as on most Macs, run `sudo make install`.
-`make service-start` installs again before it starts the service, so there it
-fails with "Permission denied"; run `make service-plist` and then
-`launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.herma.plist`
-instead (with `launchctl bootout gui/$(id -u)/local.herma` first when the
-service already runs).
 
 `go install github.com/moncho/herma/cmd/herma@latest` works as well, as does a
 release archive from GitHub: unpack it and put `herma` on your PATH. `herma
@@ -99,8 +92,8 @@ the service waits on the folder and logs that it is still waiting. macOS ties
 the permission to the binary, so a newly built herma may need it again.
 
 Give each database its own folder. On a new machine, run `herma restore` before
-starting the service with `BACKUP_DIR`: herma refuses to serve an empty database
-against a folder with newer snapshots.
+starting the service with `BACKUP_DIR`: herma refuses to serve a database with
+fewer revisions than the newest snapshot in the folder.
 
 To keep the reviewer token out of the agents' `credentials.json`, add
 `REVIEWER_CREDENTIALS=/absolute/path/reviewer.json`; see
@@ -109,13 +102,15 @@ To keep the reviewer token out of the agents' `credentials.json`, add
 In the foreground, use `herma serve --backup-dir DIR`. See
 [backups and restore](#backups-and-restore).
 
-`make service-start` installs herma first and writes a launch agent,
+`make service-start` writes a launch agent,
 `~/Library/LaunchAgents/local.herma.plist`, that runs the installed binary on the
 data folder (`HERMA_DIR=…` picks another). macOS manages the process, restarts
 it if it fails and starts it again at every login, so it survives a reboot once
 you log in. Logs are in `server.log` in the data folder. To stop it and remove
-the launch agent, run `make service-stop`; to deploy a new version or change
-the variables, run `make service-start` again. Credential changes are picked up
+the launch agent, run `make service-stop`; to change the variables, run
+`make service-start` again. It does not install herma: to deploy a new build
+from a checkout, run `sudo make install` and then `make service-start`, and it
+stops with "Install herma first" when no herma is installed in `BINDIR`. Credential changes are picked up
 automatically.
 
 If a client reports `connection refused`, or a reviewer command reports that
@@ -127,16 +122,18 @@ stops; do not reinitialize them.
 ## Identities and credentials
 
 Manage identities with `herma identity add NAME [--role agent|read-only|reviewer]`
-and `herma identity revoke NAME`. A running server applies changes within about two
+and `herma identity revoke NAME`. A running server applies changes within a few
 seconds, or immediately on `SIGHUP`. The server always keeps at least one
 reviewer: it rejects a change that would leave none and keeps the previous
 identities.
 
-The CLI sends reviewer commands over the socket next to the credentials file
-(override with `--socket` or `HERMA_SOCKET`) and everything else over TCP.
+A reviewer identity reaches the server over the socket next to the credentials
+file (override with `--socket` or `HERMA_SOCKET`); every other identity uses
+TCP, whatever the command.
 `herma whoami` shows the identity, role and listener in use. The default identity is
 `local-agent`, so commands run without `--identity` can never approve anything.
-`herma hook install` and `herma hook session-start` refuse reviewer identities.
+`herma hook install` refuses reviewer identities. `herma hook session-start` run
+as one warns, loads nothing and lets the session continue.
 
 Each bearer token maps to one named identity and role. Source references and task
 ownership are separate from authenticated authorship. This is one reviewer's
@@ -218,11 +215,10 @@ herma --url https://herma.example.ts.net --identity laptop project bind --projec
 ```
 
 The hook and the plugin record the installed binary's absolute path, and
-`herma upgrade` replaces the binary at that path with the newest release. To end a
+`herma upgrade` replaces the herma it runs as, so run it as that same binary. To end a
 machine's access, run `herma identity revoke laptop` on the server. Sessions
 that cannot keep a file, such as cloud sessions, use `HERMA_URL` and
-`HERMA_TOKEN` instead; they get session context but not the plugin. `hook install` only handles
-a Codex home of `~/.codex`, not another `CODEX_HOME`.
+`HERMA_TOKEN` instead; they get session context but not the plugin.
 
 The server can run on any machine with a local disk. To move it, stop the
 service, [restore](#backups-and-restore) the newest snapshot into the new
@@ -274,13 +270,10 @@ yet. The command above replaces the saved export only after a successful
 download. The CLI buffers and validates the complete response before writing
 stdout, so a truncated transfer fails without printing a partial export.
 
-The server builds exports in memory and reads each record's history separately.
-It rejects JSON exports larger than 16 MiB with `export_too_large` (HTTP 413) and
-limits snapshot preparation to 20 seconds, reporting `export_timeout` (HTTP 503)
-if that budget expires. Successful responses include their exact Content-Length,
-so clients can detect an interrupted download. A slow network can still hit the
-server's 30-second write timeout; streaming is deferred, and large histories
-should use a database backup instead.
+The server rejects exports larger than 16 MiB with `export_too_large` (HTTP 413)
+and reports `export_timeout` (HTTP 503) when preparing one takes over 20
+seconds. A slow network can also hit the server's 30-second write timeout. For a
+large history, use a database backup instead.
 
 ## Backups and restore
 
@@ -308,8 +301,8 @@ and stale.
 
 Give each database its own backup folder. On a new machine, run `herma restore`
 before starting `herma serve --backup-dir` (or `make service-start BACKUP_DIR=…`):
-herma refuses to serve an empty database against a folder holding snapshots with
-more revisions than the database, and tells you to restore or pick another
+herma refuses to serve a database that has fewer revisions than the newest
+snapshot in the folder, and tells you to restore or pick another
 folder. If the macOS service runs on the machine you are restoring on, stop it
 with `make service-stop` first.
 

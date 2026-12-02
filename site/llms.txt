@@ -68,7 +68,7 @@ herma project bind --project PROJECT_ID
 ## 7. Hand over
 
 Tell the person what you installed and changed, and that proposals wait for
-them: `herma review` lists them and prints the command that accepts each one.
+them: `herma review` lists them and prints a command that accepts them.
 
 More detail:
 

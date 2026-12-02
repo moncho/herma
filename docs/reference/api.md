@@ -16,7 +16,8 @@ herma recall "retry backoff" --include-proposed --limit 5
 
 A record matches when it contains any of the words; longer words also match
 their stem, so `retries` finds `retry`. Title matches count more than body
-matches, and the checkout's project comes before global records.
+matches. Among equally relevant matches, the checkout's project comes before
+global records.
 
 Recall matches words, not meaning, so a query phrased differently from a
 record misses it. A record's search terms close that gap: up to 16 other words

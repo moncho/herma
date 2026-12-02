@@ -41,9 +41,9 @@ herma schema
 ```
 
 Default context is compact text: the project, accepted principles, open working-intent
-records, unresolved coordination feedback and recent handoffs, within 10,000
+records, unresolved coordination feedback and recent notes, within 10,000
 bytes by default (`--max-bytes N` or the binding select 2–64 KiB). Principles may
-use up to half; working intent and blockers take priority over handoffs.
+use up to half; working intent and blockers take priority over notes.
 `knowledge` records are available through `herma recall`, `get`, `list`, or
 `herma context --include-durable`. Use `herma context --format json` when a program
 needs the structured packet.
