@@ -72,6 +72,7 @@ Custom kinds
   export                                           Every record with its history
 
 Setup and server
+  setup [--backup-dir DIR]                         Init, start the service and install the hook
   init                                             Create owner and local-agent credentials
   identity add NAME [--role ROLE]                  Add an identity (agent, read-only, reviewer)
   identity revoke NAME                             Remove an identity
@@ -208,6 +209,8 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		return serve(ctx, cfg, rest, stderr)
 	case "service":
 		return serviceCommand(cfg, rest, stdout, stderr)
+	case "setup":
+		return setupCommand(ctx, cfg, rest, stdout, stderr)
 	case "create":
 		return create(ctx, cfg, rest, stdout, stderr)
 	case "update":
