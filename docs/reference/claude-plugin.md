@@ -96,16 +96,24 @@ registering tools if that identity turns out not to be an agent.
 
 ## Removing herma from Claude Code and Codex
 
-To remove the plugin, delete the herma path from `env.CLAUDE_CODE_PLUGIN_DIRS`, the
-`pluginConfigs.herma` entry (with its four options `herma`, `credentials`, `identity`
-and `url`) and the two `mcp__herma__` rules from
-`~/.claude/settings.json`, and delete `plugins/claude` in the data folder (`~/.config/herma` unless
-`HERMA_DIR` names another). To remove
-the hook as well, delete herma's SessionStart entry (its command ends in
-`# herma-managed:session-start:v2`) from `~/.claude/settings.json` and
-`~/.codex/hooks.json`, delete `~/.claude/rules/herma/global-principles.md`, and
-delete the lines from `<!-- herma:principles:start` to `<!-- herma:principles:end -->`
-in `AGENTS.md` in the Codex home.
+```sh
+herma uninstall
+```
+
+It stops the background service (macOS), removes herma's SessionStart entry
+(its command ends in `# herma-managed:session-start:v2`) from
+`~/.claude/settings.json` and from `hooks.json` in the Codex home, removes the
+plugin from `~/.claude/settings.json` (its folder in
+`env.CLAUDE_CODE_PLUGIN_DIRS`, the `pluginConfigs.herma` entry and the two
+`mcp__herma__` rules), deletes `~/.claude/rules/herma/global-principles.md`,
+the lines from `<!-- herma:principles:start` to `<!-- herma:principles:end -->`
+in `AGENTS.md` in the Codex home, and `plugins/claude` in the data folder.
+Everything else in those files stays, and running it again changes nothing.
+
+It keeps the data folder (`~/.config/herma` unless `HERMA_DIR` names another),
+with your identities and records; delete it to remove them too. Bound
+repositories keep `.herma-project.json` and `.claude/rules/herma/`; delete them
+where you no longer want herma.
 
 ## herma status
 

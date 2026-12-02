@@ -74,6 +74,7 @@ Custom kinds
 Setup and server
   setup [--backup-dir DIR]                         Init, start the service and install the hook
   init                                             Create owner and local-agent credentials
+  uninstall                                        Undo setup; keeps your identities and records
   identity add NAME [--role ROLE]                  Add an identity (agent, read-only, reviewer)
   identity revoke NAME                             Remove an identity
   whoami                                           Show the identity and role in use
@@ -211,6 +212,8 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		return serviceCommand(cfg, rest, stdout, stderr)
 	case "setup":
 		return setupCommand(ctx, cfg, rest, stdout, stderr)
+	case "uninstall":
+		return uninstallCommand(cfg, rest, stdout, stderr)
 	case "create":
 		return create(ctx, cfg, rest, stdout, stderr)
 	case "update":
