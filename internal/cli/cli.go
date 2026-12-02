@@ -715,7 +715,7 @@ func identityCommand(cfg config, args []string, stdout, stderr io.Writer) error 
 				return fmt.Errorf("--invite: %w", err)
 			}
 			if !writesToTerminal(stdout) {
-				return errors.New("an invite holds the identity's token, so herma prints it only to a terminal, never to a program or an agent; run this command yourself in a terminal")
+				return errors.New("an invite holds the identity's token, so herma prints it only to a terminal; run this command yourself in a terminal")
 			}
 		}
 		if err := addIdentity(cfg.credentials, name, store.Role(*role), *clientFile); err != nil {

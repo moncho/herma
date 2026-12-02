@@ -227,8 +227,10 @@ herma join
 `identity add --invite URL` adds the identity and prints, as `invite`, one line
 starting with `herma-invite:` that holds the URL, the identity and its token. It
 refuses a reviewer and cannot be combined with `--client-file`. It prints the
-invite only to a terminal, so the token never reaches a program or an agent
-that runs the command; anywhere else it refuses and creates nothing. The invite
+invite only to a terminal and otherwise refuses and creates nothing, so a
+program or an agent that captures the output doesn't get the token by
+accident. An agent that runs commands in a pseudo-terminal can still read it;
+the guard prevents accidents, not deliberate attempts. The invite
 works until you revoke the identity; it is not single-use, so send it
 privately. `herma join` takes the line as its argument or, without one, from
 standard input. It asks the server who the token belongs to and refuses an

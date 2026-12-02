@@ -23,7 +23,7 @@ herma identity add laptop --invite https://herma.example.ts.net
 ```
 
 Run it yourself in a terminal: herma prints an invite nowhere else, so an
-agent never sees it. The output's `invite` is one line starting with
+agent that runs commands for you doesn't see it by accident. The output's `invite` is one line starting with
 `herma-invite:`. It holds the new identity's token, so treat it like a password: send it to yourself
 privately, for example through a password manager, not a chat or an email.
 
