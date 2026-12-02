@@ -85,6 +85,9 @@ func TestRequestAuthenticationAndErrorEnvelope(t *testing.T) {
 		if r.Header.Get("Idempotency-Key") != "request-42" {
 			t.Error("missing request key")
 		}
+		if r.Header.Get("Herma-Session") != "session-a" || r.Header.Get("Herma-Model") != "claude-opus-5-5" {
+			t.Errorf("reported session and model = %q, %q", r.Header.Get("Herma-Session"), r.Header.Get("Herma-Model"))
+		}
 		if r.URL.Query().Get("q") != "a & b" {
 			t.Error("query was not encoded")
 		}
@@ -96,6 +99,7 @@ func TestRequestAuthenticationAndErrorEnvelope(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	c.Report(" session-a\n", "claude-opus-5-5")
 	_, err = c.Do(context.Background(), http.MethodPatch, "/v1/records/id", url.Values{"q": {"a & b"}}, map[string]int{"version": 1}, "request-42")
 	var apiErr *APIError
 	if !errors.As(err, &apiErr) || apiErr.Status != 409 || apiErr.Code != "conflict" || !strings.Contains(err.Error(), "record version changed") {

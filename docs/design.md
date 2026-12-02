@@ -60,7 +60,10 @@ an exclusive lock only around committed create/update operations. It reads and
 validates request bodies before locking and encodes/writes responses after
 unlocking. Slow uploads or downloads therefore cannot hold that lock. This
 guarantee assumes one service process owns the file. Source references are intentionally distinct from the
-authenticated identity and cannot override authorship.
+authenticated identity and cannot override authorship. So are the session and
+model a client reports: revisions keep them beside the actor as unverified
+provenance, so mistakes can be traced to one session or model, and nothing
+authorizes on them.
 
 Search rows are keyed by an FTS rowid stored on each record, so writes update
 one index row directly.

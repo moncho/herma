@@ -38,6 +38,9 @@ Global flags (before the command) and their environment defaults:
   --socket PATH       HERMA_SOCKET       herma.sock next to the credentials file
                       HERMA_TOKEN        bearer token instead of a credentials file;
                                          cannot be combined with an identity
+                      HERMA_SESSION      the agent session behind the identity, and
+                      HERMA_MODEL        its model; sent with requests and stored
+                                         with writes, unverified
 
 Records
   create --kind KIND --title TITLE [--body TEXT]   Create a record
@@ -305,6 +308,15 @@ func (cfg config) socketPath() (string, error) {
 }
 
 func (cfg config) client() (*client.Client, error) {
+	c, err := cfg.connect()
+	if err != nil {
+		return nil, err
+	}
+	c.Report(os.Getenv("HERMA_SESSION"), os.Getenv("HERMA_MODEL"))
+	return c, nil
+}
+
+func (cfg config) connect() (*client.Client, error) {
 	token := os.Getenv("HERMA_TOKEN")
 	if token != "" && cfg.identitySelected {
 		return nil, errors.New("HERMA_TOKEN cannot be combined with --identity or HERMA_IDENTITY; unset HERMA_TOKEN to use a named identity, or remove the identity settings to use the token")

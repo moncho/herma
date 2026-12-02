@@ -145,7 +145,9 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, "reviewer_requires_socket", "reviewer tokens are accepted only on the local Unix socket; unset HERMA_TOKEN and use the named reviewer identity on the server machine")
 		return
 	}
-	author := store.Author{Name: id.actor, Role: id.role}
+	// The session and model headers are the client's own account of the
+	// agent behind the identity; they are stored with writes, never trusted.
+	author := store.Author{Name: id.actor, Role: id.role, Session: r.Header.Get("Herma-Session"), Model: r.Header.Get("Herma-Model")}
 	r = r.WithContext(context.WithValue(r.Context(), requestInfoKey{}, requestInfo{r.Method, r.URL.Path, id.actor}))
 	// MCP carries reads over POST; the store refuses its writes from a
 	// read-only identity.

@@ -34,11 +34,15 @@ const (
 
 func (r Role) Valid() bool { return r == RoleReviewer || r == RoleAgent || r == RoleReadOnly }
 
-// Author is the authenticated writer of a change. The API derives both fields
-// from the bearer token; clients cannot supply them.
+// Author is the writer of a change. The API derives Name and Role from the
+// bearer token; clients cannot supply them. Session and Model are what the
+// client reports about the agent behind the identity: unverified, possibly
+// empty, and never used to decide what the writer may do.
 type Author struct {
-	Name string
-	Role Role
+	Name    string
+	Role    Role
+	Session string
+	Model   string
 }
 
 // Record is a versioned piece of knowledge. Authenticated identities, rather
@@ -134,6 +138,8 @@ type ListResult struct {
 type Revision struct {
 	Version int64     `json:"version"`
 	Actor   string    `json:"actor"`
+	Session string    `json:"session,omitempty"` // reported by the client
+	Model   string    `json:"model,omitempty"`   // reported by the client
 	Action  string    `json:"action"`
 	At      time.Time `json:"at"`
 	Record  Record    `json:"record"`

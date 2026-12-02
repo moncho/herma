@@ -11,10 +11,14 @@ import (
 // Change is one committed write to a record. Seq numbers writes in commit
 // order across all records.
 type Change struct {
-	Seq    int64     `json:"seq"`
-	Action string    `json:"action"` // created or updated
-	Actor  string    `json:"actor"`
-	At     time.Time `json:"at"`
+	Seq    int64  `json:"seq"`
+	Action string `json:"action"` // created or updated
+	Actor  string `json:"actor"`
+	// Session and Model are what the writer's client reported, if anything:
+	// unverified, and absent on writes from clients that do not report them.
+	Session string    `json:"session,omitempty"`
+	Model   string    `json:"model,omitempty"`
+	At      time.Time `json:"at"`
 	// Record is the record as this write left it, without its text.
 	Record ChangedRecord `json:"record"`
 }
@@ -117,7 +121,7 @@ func (s *Store) Changes(ctx context.Context, o ChangesOptions) (ChangesResult, e
 			return ChangesResult{}, fmt.Errorf("decode revision: %w", err)
 		}
 		r := revision.Record
-		c.Action, c.Actor, c.At = revision.Action, revision.Actor, revision.At
+		c.Action, c.Actor, c.Session, c.Model, c.At = revision.Action, revision.Actor, revision.Session, revision.Model, revision.At
 		c.Record = ChangedRecord{ID: r.ID, Kind: r.Kind, Title: r.Title, Status: r.Status, ProjectID: r.ProjectID, Archived: r.Archived, Version: r.Version}
 		result.Items = append(result.Items, c)
 	}

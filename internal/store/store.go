@@ -246,7 +246,7 @@ func (s *Store) Create(ctx context.Context, author Author, key string, input Cre
 	if err := checkUnique(ctx, tx, k, r); err != nil {
 		return Record{}, false, err
 	}
-	if err := saveRecord(ctx, tx, r, searchText(k, r.Fields), "created", author.Name, key, fingerprint); err != nil {
+	if err := saveRecord(ctx, tx, r, searchText(k, r.Fields), "created", author, key, fingerprint); err != nil {
 		return Record{}, false, err
 	}
 	if err := tx.Commit(); err != nil {
@@ -374,7 +374,7 @@ func (s *Store) Update(ctx context.Context, id string, author Author, key string
 	if input.AcceptPending {
 		r.ReviewedBy, r.ReviewedAt = author.Name, &r.UpdatedAt
 	}
-	if err := saveRecord(ctx, tx, r, searchText(k, r.Fields), "updated", author.Name, key, fingerprint); err != nil {
+	if err := saveRecord(ctx, tx, r, searchText(k, r.Fields), "updated", author, key, fingerprint); err != nil {
 		return Record{}, false, err
 	}
 	if err := tx.Commit(); err != nil {
@@ -559,7 +559,8 @@ func decodeRecord(data string) (Record, error) {
 	return r, nil
 }
 
-func saveRecord(ctx context.Context, tx *sql.Tx, r Record, fieldsText, action, actor, key, fingerprint string) error {
+func saveRecord(ctx context.Context, tx *sql.Tx, r Record, fieldsText, action string, author Author, key, fingerprint string) error {
+	actor := author.Name
 	data, err := json.Marshal(r)
 	if err != nil {
 		return err
@@ -595,7 +596,7 @@ owner=excluded.owner, archived=excluded.archived, updated_ns=excluded.updated_ns
 	if err != nil {
 		return err
 	}
-	revision, err := json.Marshal(Revision{Version: r.Version, Actor: actor, Action: action, At: r.UpdatedAt, Record: r})
+	revision, err := json.Marshal(Revision{Version: r.Version, Actor: actor, Session: author.Session, Model: author.Model, Action: action, At: r.UpdatedAt, Record: r})
 	if err != nil {
 		return err
 	}
@@ -665,6 +666,11 @@ func validateAuthor(author Author, key string) error {
 	}
 	if !author.Role.Valid() {
 		return invalid("author role must be reviewer, agent, or read-only")
+	}
+	for _, reported := range []string{author.Session, author.Model} {
+		if len(reported) > 200 || !utf8.ValidString(reported) || strings.TrimSpace(reported) != reported {
+			return invalid("session and model must be at most 200 bytes, without surrounding spaces")
+		}
 	}
 	if author.Role == RoleReadOnly {
 		return forbidden("read-only identities cannot write")

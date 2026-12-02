@@ -25,6 +25,15 @@ type Client struct {
 	token   string
 	socket  string
 	http    *http.Client
+	session string
+	model   string
+}
+
+// Report names the agent session and model behind the identity. Requests
+// carry them as the Herma-Session and Herma-Model headers, which the server
+// stores with writes without trusting them; empty values send nothing.
+func (c *Client) Report(session, model string) {
+	c.session, c.model = strings.TrimSpace(session), strings.TrimSpace(model)
 }
 
 // NewSocket connects through a local Unix domain socket. Reviewer identities
@@ -124,6 +133,12 @@ func (c *Client) do(ctx context.Context, method, path string, query url.Values, 
 	}
 	if requestID != "" {
 		req.Header.Set("Idempotency-Key", requestID)
+	}
+	if c.session != "" {
+		req.Header.Set("Herma-Session", c.session)
+	}
+	if c.model != "" {
+		req.Header.Set("Herma-Model", c.model)
 	}
 	resp, err := c.http.Do(req)
 	if err != nil {

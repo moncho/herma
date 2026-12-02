@@ -30,6 +30,17 @@ records and their histories are still readable. The server records the
 authenticated creator/editor, UTC timestamps and version. Every change stores a
 complete revision in the same transaction.
 
+One identity often serves many sessions, and the model behind it can change
+from one session to the next. A client may say which session and model wrote:
+herma sends `HERMA_SESSION` and `HERMA_MODEL` as the `Herma-Session` and
+`Herma-Model` headers, and the server keeps them on the revision, where
+`herma history` and `herma watch` show them as `session` and `model`. The
+Claude plugin sets both for every command a session runs, with the main loop's
+model at the latest prompt, so a subagent's write names its parent's model.
+Other clients send nothing unless the variables are set. The values are the
+client's word, not checked by the server and never used to decide what an
+identity may do.
+
 ## Roles and review
 
 Each identity in `credentials.json` has a role:
@@ -570,7 +581,8 @@ from one would let whoever holds an agent token direct work on your machine.
 Act on a record's text only when the reviewer accepted that record; see the
 [design notes](design.md).
 
-Each line shows the record as that write left it, without its body; read the
+Each line shows the record as that write left it, without its body, and the
+writer's `session` and `model` when its client reported them; read the
 rest with `herma get`. `seq` numbers writes in commit order across all records.
 Without `--after`, watch starts from now; `--after N` continues after change N,
 so a reader that remembers the last `seq` it handled misses nothing across

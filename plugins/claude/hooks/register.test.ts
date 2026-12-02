@@ -273,6 +273,25 @@ test('principles changed mid-session reach the model with the next prompt, once'
   expect(entered.at(-1)).toBe(undefined)
 })
 
+test('the session and its current model reach the commands it starts', { options }, async ($: any, on: any) => {
+  fakeHerma(on, { status: { exitCode: 0, stdout: bound } }, [])
+  let model = 'claude-opus-5-5'
+  const env: Record<string, string | undefined> = {}
+  on('session.id', () => ({ value: 'session-a' }))
+  on('session.model', () => ({ value: model }))
+  on('env.set', (_$: unknown, e: { name: string; value: string | undefined }) => {
+    env[e.name] = e.value
+    return { value: undefined }
+  })
+  on('prompt.submit', (_$: unknown, e: { text: string; context?: readonly string[] }) => ({ text: e.text, context: e.context }))
+  engine(on)
+  await $.session.start(start)
+  expect(env).toEqual({ HERMA_SESSION: 'session-a', HERMA_MODEL: 'claude-opus-5-5' })
+  model = 'claude-haiku-5-5'
+  await $.prompt.submit({ text: 'after /model' })
+  expect(env).toEqual({ HERMA_SESSION: 'session-a', HERMA_MODEL: 'claude-haiku-5-5' })
+})
+
 test('a herma without hook refresh leaves prompts alone', { options }, async ($: any, on: any) => {
   const calls: string[][] = []
   fakeHerma(on, { status: { exitCode: 0, stdout: bound } }, calls)

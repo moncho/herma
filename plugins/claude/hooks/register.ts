@@ -82,6 +82,18 @@ async function followPrinciples($: EngineInterface, state: State): Promise<void>
   } catch { /* the next refresh asks again */ }
 }
 
+// report tells herma, run by the model from Bash, which session and model it
+// writes for: the variables reach every command the session starts from now
+// on, and herma sends them with its requests. The model is read again at each
+// prompt, since `/model` can change it. A subagent's writes carry the main
+// loop's model. Best effort: a failure leaves the previous values.
+async function report($: EngineInterface): Promise<void> {
+  try {
+    await $.env.set('HERMA_SESSION', await $.session.id())
+    await $.env.set('HERMA_MODEL', await $.session.model())
+  } catch { /* writes go out without them */ }
+}
+
 // keepFresh starts the refresh loop unless one already runs in this module
 // environment; a reload cancels the old environment's timer.
 function keepFresh($: EngineInterface, state: State): void {
@@ -132,6 +144,7 @@ export const register: Register = (on, options) => {
 
   on('session.start', async ($, e, next) => {
     const started = await next(e)
+    await report($)
     if (!(await fromUserSettings($, o))) {
       stopRefreshing(state)
       show($, `herma ✗ ${REFUSED}`)
@@ -151,7 +164,8 @@ export const register: Register = (on, options) => {
   })
 
   // Principles accepted while the session runs reach the model with its next prompt.
-  on('prompt.submit', ($, e, next) => {
+  on('prompt.submit', async ($, e, next) => {
+    await report($)
     const changed = state.changed
     if (!changed) return next(e)
     state.changed = undefined
