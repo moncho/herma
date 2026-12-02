@@ -23,17 +23,26 @@ In the evening you run `herma review`, read the proposal and accept it with
 the command review prints. Tomorrow's sessions, in Claude Code and in Codex,
 keep dates out of status updates without being told again.
 
+## Why herma
+
+- **Only you decide what agents learn.** Agents propose; nothing reaches a session until you accept it.
+- **Every agent, every machine.** Other machines join with an invite, any agent can use it over MCP, and your reviewer token works only on the server's own machine.
+- **Small and local.** One Go binary and one SQLite file: no hosted account, database server or model API key.
+
 ## Quickstart
 
-On a Mac, from a checkout, with Go 1.27 or later:
+With Go 1.27 or later:
 
 ```sh
+git clone https://github.com/moncho/herma && cd herma
 sudo make install      # put herma in /usr/local/bin
 herma setup            # identities, background service, and the hook for Claude Code and Codex
 herma project bind     # in a repository: give it its own principles and index
 herma review           # see what agents propose
 ```
 
+On Linux, `herma setup` does everything except start the background service:
+keep `herma serve` running yourself, or under your service manager.
 [Set up herma on one machine](docs/guides/set-up-one-machine.md) walks through
 these steps and how to check them.
 
