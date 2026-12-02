@@ -27,7 +27,7 @@ const minBackupInterval = 5 * time.Minute
 const maxSocketPath = 103
 
 // requireLoopback keeps the TCP listener local. Remote agents reach it through
-// a tunnel or proxy, as docs/operations.md describes.
+// a tunnel or proxy, as docs/reference/server.md describes.
 func requireLoopback(address string) error {
 	host, _, err := net.SplitHostPort(address)
 	if err != nil {

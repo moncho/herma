@@ -34,8 +34,8 @@ the PATH. Ask before writing outside the person's home folder.
 - A new herma on this machine: continue with step 4.
 - Joining a herma server that already runs elsewhere: they need its URL and an
   agent token from whoever runs it. Do not run `herma init`. Follow
-  "Remote access" in
-  https://github.com/moncho/herma/blob/main/docs/operations.md instead.
+  https://github.com/moncho/herma/blob/main/docs/guides/add-another-machine.md
+  instead.
 
 ## 4. Initialize and start the service
 
@@ -72,6 +72,6 @@ them: `herma review` lists them and prints the command that accepts each one.
 
 More detail:
 
-- Setup: https://github.com/moncho/herma/blob/main/docs/setup.md
-- Usage: https://github.com/moncho/herma/blob/main/docs/usage.md
-- Operations: https://github.com/moncho/herma/blob/main/docs/operations.md
+- Setup guide: https://github.com/moncho/herma/blob/main/docs/guides/set-up-one-machine.md
+- All guides and reference: https://github.com/moncho/herma/blob/main/docs/README.md
+- For agents: https://github.com/moncho/herma/blob/main/docs/guides/coordinate-agent-sessions.md

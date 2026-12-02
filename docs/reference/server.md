@@ -1,6 +1,142 @@
-# Operating herma
+# The server
 
-## Identity and deployment boundary
+Everything about running the herma server: installing, the data folder, identities, remote clients, errors, export and backups. For the common path, see the [guides](../README.md#guides).
+
+## Installing
+
+Requires **Go 1.27 or later**. The SQLite driver is pure Go; no C compiler,
+separate database server, model API key, or hosted account is required.
+
+Install herma from a checkout, then initialize and start it:
+
+```sh
+make install          # copies bin/herma to /usr/local/bin; BINDIR=~/.local/bin picks another folder
+herma init
+herma identity add session-a
+herma identity add session-b
+herma serve
+```
+
+Where `/usr/local/bin` belongs to root, as on most Macs, run `sudo make install`.
+`make service-start` installs again before it starts the service, so there it
+fails with "Permission denied"; run `make service-plist` and then
+`launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.herma.plist`
+instead (with `launchctl bootout gui/$(id -u)/local.herma` first when the
+service already runs).
+
+`go install github.com/moncho/herma/cmd/herma@latest` works as well, as does a
+release archive from GitHub: unpack it and put `herma` on your PATH. `herma
+version` shows which build is installed. The binary
+carries the Claude Code plugin, so it needs no checkout beside it.
+
+## Upgrading in detail
+
+```sh
+herma upgrade --check   # the installed build and the newest release
+herma upgrade           # install the newest release over this binary
+```
+
+`herma upgrade` downloads the release archive for this machine from GitHub,
+checks it against the release's `SHA256SUMS`, runs the new binary once to see
+that it reports the release it claims to be, and then replaces the installed
+binary in one rename. A failure at any step leaves the installed binary as it
+was. It then rewrites the Claude Code plugin in the data folder when one is
+installed there. `--version v0.2.0` installs that release instead of the newest.
+`herma upgrade --plugin` only rewrites the installed Claude Code plugin from
+the running binary, and takes no other option.
+It needs no Go toolchain, checkout, server or credentials, but it must be able
+to write the folder holding the binary. When that folder needs it, run
+`sudo herma upgrade`: the plugin is then written as the owner of the data
+folder, not as root, so it stays readable to you. The checksum catches a damaged download;
+it comes from the same release as the archive, so it does not prove who built it.
+
+Run it on every machine: clients first, then the server. The hook and the
+plugin name the binary by path, so they need no reinstalling. On the server
+machine, restart `herma serve` afterwards (with the launch agent:
+`launchctl kickstart -k gui/$(id -u)/local.herma`), since the running process
+keeps the old build until then. `herma status` reports both sides under
+`version`, and the Claude Code status line shows `server vX ≠ vY` while they
+differ, so a half-finished upgrade is visible. herma never upgrades itself
+unasked.
+
+## Data folder, listeners and signals
+
+herma keeps its data in one folder, `~/.config/herma` unless `HERMA_DIR` names
+another. Initialization creates the folder (`0700`) and `credentials.json` in it
+with two identities, `owner` (the reviewer) and `local-agent` (an agent), without
+overwriting an existing file. New identities are agents unless you pass
+`--role`. The database is `knowledge.sqlite3` in the same folder, and the
+service listens on `127.0.0.1:8765` and on a private Unix socket, `herma.sock`,
+next to the credentials. Because nothing depends on the working folder, client
+commands work from any directory. Keep the server terminal running and use
+another terminal for client commands. Stop a foreground server with Ctrl-C;
+closing its terminal leaves it running, because the server treats `SIGHUP` as a
+request to reload credentials.
+
+## Running as a macOS service
+
+Once credentials have been initialized, use these commands to run the service
+independently of a terminal or chat. Stop any foreground `herma serve` process
+before switching to the background service.
+
+```sh
+make service-start
+make service-status
+herma list
+```
+
+To take automatic backups, pass a folder that your sync tool copies off the
+machine, such as iCloud Drive or Dropbox. Use an absolute path, because launchd
+starts the service from another directory:
+
+```sh
+make service-start BACKUP_DIR="$HOME/Library/Mobile Documents/com~apple~CloudDocs/herma-backups"
+```
+
+macOS keeps background services out of iCloud Drive until you allow it: add the
+installed `herma` to System Settings → Privacy & Security → Full Disk Access, or
+the service waits on the folder and logs that it is still waiting. macOS ties
+the permission to the binary, so a newly built herma may need it again.
+
+Give each database its own folder. On a new machine, run `herma restore` before
+starting the service with `BACKUP_DIR`: herma refuses to serve an empty database
+against a folder with newer snapshots.
+
+To keep the reviewer token out of the agents' `credentials.json`, add
+`REVIEWER_CREDENTIALS=/absolute/path/reviewer.json`; see
+[keeping the reviewer token out of the agents' file](#keeping-the-reviewer-token-out-of-the-agents-file).
+
+In the foreground, use `herma serve --backup-dir DIR`. See
+[backups and restore](#backups-and-restore).
+
+`make service-start` installs herma first and writes a launch agent,
+`~/Library/LaunchAgents/local.herma.plist`, that runs the installed binary on the
+data folder (`HERMA_DIR=…` picks another). macOS manages the process, restarts
+it if it fails and starts it again at every login, so it survives a reboot once
+you log in. Logs are in `server.log` in the data folder. To stop it and remove
+the launch agent, run `make service-stop`; to deploy a new version or change
+the variables, run `make service-start` again. Credential changes are picked up
+automatically.
+
+If a client reports `connection refused`, or a reviewer command reports that
+nothing is listening on the socket, no service is running for these credentials.
+Start it with `make service-start` on macOS, or keep `herma serve` running in
+another terminal. The database and credentials remain on disk when the server
+stops; do not reinitialize them.
+
+## Identities and credentials
+
+Manage identities with `herma identity add NAME [--role agent|read-only|reviewer]`
+and `herma identity revoke NAME`. A running server applies changes within about two
+seconds, or immediately on `SIGHUP`. The server always keeps at least one
+reviewer: it rejects a change that would leave none and keeps the previous
+identities.
+
+The CLI sends reviewer commands over the socket next to the credentials file
+(override with `--socket` or `HERMA_SOCKET`) and everything else over TCP.
+`herma whoami` shows the identity, role and listener in use. The default identity is
+`local-agent`, so commands run without `--identity` can never approve anything.
+`herma hook install` and `herma hook session-start` refuse reviewer identities.
 
 Each bearer token maps to one named identity and role. Source references and task
 ownership are separate from authenticated authorship. This is one reviewer's
@@ -15,6 +151,36 @@ reviewer token copied to another machine is useless there.
 
 `HERMA_TOKEN` cannot be combined with `--identity` or a nonempty `HERMA_IDENTITY`;
 unset it to use a named identity. Tokens are never included in API responses.
+
+## Keeping the reviewer token out of the agents' file
+
+By default `credentials.json` in the data folder holds every identity, so
+anything that can read it, including the session hook, also holds the reviewer
+token. To keep that token elsewhere, move reviewer identities into a second
+private (0600) file and pass it to the server:
+
+```sh
+herma serve --reviewer-credentials ~/.config/herma/reviewer.json ...
+```
+
+`HERMA_REVIEWER_CREDENTIALS` sets the same path. The server merges both files and
+reloads either one when it changes; a name or token appearing in both is an
+error, and the merged set must contain a reviewer. Reviewer commands then name
+that file and the server's socket:
+
+```sh
+herma --credentials ~/.config/herma/reviewer.json --socket ~/.config/herma/herma.sock --identity owner whoami
+```
+
+To move an existing reviewer, copy its entry into the new file, restart the
+server with `--reviewer-credentials`, then `herma identity revoke owner` from the
+main file. Agents still run as your user and can read the new file if they look
+for it, so this keeps the token out of the hook and the repository rather than
+out of reach.
+
+If an interrupted identity command leaves a lock behind, the error names the
+exact lock file. Confirm no other `herma identity` command is running before
+removing that file and retrying.
 
 ## What the roles protect against
 
@@ -64,36 +230,6 @@ machine's data folder, copy the server's credentials files there privately (snap
 credentials), start the service and point the tunnel at it. Clients keep their
 files.
 
-## Keeping the reviewer token out of the agents' file
-
-By default `credentials.json` in the data folder holds every identity, so
-anything that can read it, including the session hook, also holds the reviewer
-token. To keep that token elsewhere, move reviewer identities into a second
-private (0600) file and pass it to the server:
-
-```sh
-herma serve --reviewer-credentials ~/.config/herma/reviewer.json ...
-```
-
-`HERMA_REVIEWER_CREDENTIALS` sets the same path. The server merges both files and
-reloads either one when it changes; a name or token appearing in both is an
-error, and the merged set must contain a reviewer. Reviewer commands then name
-that file and the server's socket:
-
-```sh
-herma --credentials ~/.config/herma/reviewer.json --socket ~/.config/herma/herma.sock --identity owner whoami
-```
-
-To move an existing reviewer, copy its entry into the new file, restart the
-server with `--reviewer-credentials`, then `herma identity revoke owner` from the
-main file. Agents still run as your user and can read the new file if they look
-for it, so this keeps the token out of the hook and the repository rather than
-out of reach.
-
-If an interrupted identity command leaves a lock behind, the error names the
-exact lock file. Confirm no other `herma identity` command is running before
-removing that file and retrying.
-
 ## One database, one process
 
 The service owns one SQLite database on local disk. Writes and history are
@@ -123,7 +259,7 @@ record, a version conflict, a refused role) and requests the caller abandoned
 are not logged. `herma serve` in a terminal prints these lines there;
 `make service-start` sends them to `server.log` in the data folder.
 
-## Export, backups and restore
+## Export
 
 ```sh
 herma export > knowledge-export.json.tmp &&
@@ -146,7 +282,7 @@ so clients can detect an interrupted download. A slow network can still hit the
 server's 30-second write timeout; streaming is deferred, and large histories
 should use a database backup instead.
 
-### Backups and restore
+## Backups and restore
 
 `herma serve --backup-dir DIR` writes a snapshot of the database into `DIR` at
 startup, every six hours (`--backup-every`, minimum `5m`) and on a graceful

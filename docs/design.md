@@ -139,3 +139,19 @@ when the file changes; an invalid file keeps the previous identities.
 SQLite's WAL mode allows concurrent readers but only one writer at a time; the
 database does not eliminate application-level edit conflicts. See
 [SQLite's concurrency documentation](https://sqlite.org/wal.html#concurrency).
+
+## Trying the API and the example
+
+```sh
+herma identity add session-a
+herma identity add session-b
+herma schema
+herma list
+go run -buildvcs=false ./examples/handover
+```
+
+The example creates a demo project, handoff and coordination record as
+`session-a`, retrieves them as `session-b`, completes the coordination record at
+its expected version, and leaves a handover note. It prints the record IDs and
+authenticated revision authors. Each run creates a new demo project. Restart
+persistence and competing edits are also exercised by the integration tests.
