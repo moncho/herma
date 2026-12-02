@@ -2,6 +2,7 @@ package cli
 
 import (
 	"encoding/json"
+	"io"
 	"net"
 	"net/http"
 	"os"
@@ -34,6 +35,17 @@ func TestInviteAndJoinSetUpAnotherMachine(t *testing.T) {
 	if _, err := runCLI(t, "identity", "add", "laptop", "--invite", "not a url"); err == nil {
 		t.Fatal("an invite without a usable address was made")
 	}
+	// Off a terminal, as when an agent runs it, no invite is printed and no
+	// identity is made.
+	if out, err := runCLI(t, "identity", "add", "laptop", "--invite", url); err == nil || strings.Contains(string(out), invitePrefix) {
+		t.Fatalf("invite printed off a terminal: %v %s", err, out)
+	}
+	if credentials, err := loadCredentials(filepath.Join(serverDir, "credentials.json")); err != nil || len(credentials) != 2 {
+		t.Fatalf("a refused invite changed the identities: %v %v", credentials, err)
+	}
+	previous := writesToTerminal
+	t.Cleanup(func() { writesToTerminal = previous })
+	writesToTerminal = func(io.Writer) bool { return true }
 	out, err := runCLI(t, "identity", "add", "laptop", "--invite", url+"/")
 	if err != nil {
 		t.Fatalf("identity add --invite: %v %s", err, out)

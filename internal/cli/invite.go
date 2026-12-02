@@ -20,6 +20,17 @@ import (
 
 const invitePrefix = "herma-invite:"
 
+// writesToTerminal reports whether w is a terminal, where a person reads it;
+// invites, which hold a token, are printed nowhere else. Tests replace it.
+var writesToTerminal = func(w io.Writer) bool {
+	f, ok := w.(*os.File)
+	if !ok {
+		return false
+	}
+	info, err := f.Stat()
+	return err == nil && info.Mode()&os.ModeCharDevice != 0
+}
+
 // invite is what another machine needs to join: the address it reaches the
 // server at and an agent or read-only identity with its token. The line is a
 // secret: anyone holding it can act as that identity until it is revoked.

@@ -97,6 +97,12 @@ and waits up to ten seconds for the server to answer. It keeps what is
 already there, so running it again is safe. Off macOS it skips the service
 and says to run `herma serve` yourself.
 
+It starts and hooks nothing on a client machine: when the credentials file
+(with `HERMA_REVIEWER_CREDENTIALS`, if set) holds no reviewer, so no server
+could run here, it skips the service and the hook and says to use
+`herma join`. An installed launch agent is kept as it is, options and backup
+folder included; `herma service start` replaces it.
+
 `herma service status` reports whether the agent is `installed` (the file
 exists), `loaded` into launchd and `running`, with its `pid`. `herma service
 stop` unloads the agent and removes its file. From a checkout, `make
@@ -220,7 +226,9 @@ herma join
 
 `identity add --invite URL` adds the identity and prints, as `invite`, one line
 starting with `herma-invite:` that holds the URL, the identity and its token. It
-refuses a reviewer and cannot be combined with `--client-file`. The invite
+refuses a reviewer and cannot be combined with `--client-file`. It prints the
+invite only to a terminal, so the token never reaches a program or an agent
+that runs the command; anywhere else it refuses and creates nothing. The invite
 works until you revoke the identity; it is not single-use, so send it
 privately. `herma join` takes the line as its argument or, without one, from
 standard input. It asks the server who the token belongs to and refuses an

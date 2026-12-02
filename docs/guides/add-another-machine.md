@@ -22,8 +22,9 @@ On the server machine:
 herma identity add laptop --invite https://herma.example.ts.net
 ```
 
-The output's `invite` is one line starting with `herma-invite:`. It holds the
-new identity's token, so treat it like a password: send it to yourself
+Run it yourself in a terminal: herma prints an invite nowhere else, so an
+agent never sees it. The output's `invite` is one line starting with
+`herma-invite:`. It holds the new identity's token, so treat it like a password: send it to yourself
 privately, for example through a password manager, not a chat or an email.
 
 ## 2. Install herma on the client machine

@@ -131,7 +131,8 @@ To try it without keeping it, reject it afterwards:
 - **`herma setup` says it is a temporary build.** You ran it with `go run`.
   Install with `sudo make install` and run `herma setup` again.
 
-Running `herma setup` again is safe: it keeps what is already there. To remove
+Running `herma setup` again is safe: it keeps what is already there, and on a
+machine that joined another server it starts nothing. To remove
 herma, run `herma uninstall`; it keeps your identities and records.
 
 For every option these steps leave out, see

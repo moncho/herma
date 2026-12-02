@@ -16,14 +16,26 @@ import (
 	"github.com/moncho/herma/internal/rules"
 )
 
-// setupService and setupWait are the steps tests replace: starting the
-// background service, and how long to wait for it to answer.
+// setupService, setupServiceInstalled and setupWait are the steps tests
+// replace: starting the background service, finding one already installed,
+// and how long to wait for it to answer.
 var (
 	setupService = func(cfg config, args []string, stdout, stderr io.Writer) error {
 		if runtime.GOOS != "darwin" {
 			return errServiceUnsupported
 		}
 		return serviceCommand(cfg, args, stdout, stderr)
+	}
+	setupServiceInstalled = func() (string, bool) {
+		if runtime.GOOS != "darwin" {
+			return "", false
+		}
+		l, err := systemLaunchd()
+		if err != nil {
+			return "", false
+		}
+		_, err = os.Stat(l.plistPath())
+		return l.plistPath(), err == nil
 	}
 	setupWait = 10 * time.Second
 )
@@ -53,6 +65,29 @@ func setupCommand(ctx context.Context, cfg config, args []string, stdout, stderr
 	}
 	result["credentials"] = credentials
 
+	// A machine whose credentials could not run a server is a client of one
+	// elsewhere: starting a server or a local hook here would be wrong.
+	paths := []string{cfg.credentials}
+	if extra := os.Getenv("HERMA_REVIEWER_CREDENTIALS"); extra != "" {
+		paths = append(paths, extra)
+	}
+	if _, err := loadServerIdentities(paths); err != nil {
+		reason := fmt.Sprintf("this machine cannot run a herma server (%v), so it looks like a client of one elsewhere", err)
+		result["service"] = map[string]string{"status": "skipped", "reason": reason, "next": "on a client, use herma join with an invite from the server machine"}
+		result["hook"] = map[string]string{"status": "skipped", "reason": reason}
+		return output(stdout, result)
+	}
+
+	// An installed service keeps its options, such as its backup folder.
+	if plist, installed := setupServiceInstalled(); installed {
+		next := "herma service start rewrites it with exactly the options you give"
+		if *backupDir != "" {
+			next = "it keeps its options; to change them, run herma service start --backup-dir " + *backupDir
+		}
+		result["service"] = map[string]string{"status": "kept", "plist": plist, "next": next}
+		return setupHook(ctx, cfg, result, stdout, stderr)
+	}
+
 	serviceArgs := []string{"start"}
 	if *backupDir != "" {
 		serviceArgs = append(serviceArgs, "--backup-dir", *backupDir)
@@ -66,7 +101,12 @@ func setupCommand(ctx context.Context, cfg config, args []string, stdout, stderr
 	default:
 		result["service"] = json.RawMessage(service.Bytes())
 	}
+	return setupHook(ctx, cfg, result, stdout, stderr)
+}
 
+// setupHook installs the session hook for the clients found here, waits for
+// the server and prints what setup did.
+func setupHook(ctx context.Context, cfg config, result map[string]any, stdout, stderr io.Writer) error {
 	clients, err := installedClients()
 	if err != nil {
 		return err
