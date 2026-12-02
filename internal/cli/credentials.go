@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -173,10 +174,14 @@ func initCredentials(path string) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
 		return fmt.Errorf("create credential directory: %w", err)
 	}
-	return createCredentials(path, map[string]credential{
+	err = createCredentials(path, map[string]credential{
 		"owner":       {Token: ownerToken, Role: store.RoleReviewer},
 		"local-agent": {Token: agentToken, Role: store.RoleAgent},
 	})
+	if errors.Is(err, fs.ErrExist) {
+		return fmt.Errorf("herma is already initialized: %s holds its identities; nothing changed", path)
+	}
+	return err
 }
 
 // createCredentials writes a new private credentials file at path and fails if

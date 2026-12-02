@@ -61,7 +61,7 @@ function age(seconds: number): string {
 export function statusText(s: HermaStatus): string | undefined {
   if (s.kind === 'unbound') return undefined
   if (s.kind === 'failed') return `herma ✗ ${s.reason}`
-  if (s.role !== 'agent') return 'herma ✗ reviewer identity refused'
+  if (s.role !== 'agent') return `herma ✗ ${s.role || 'non-agent'} identity refused`
   const parts = ['herma ✓']
   if (s.review > 0) parts.push(`${s.review} to review`)
   const b = s.backup

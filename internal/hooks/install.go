@@ -63,7 +63,9 @@ type plan struct {
 
 // InstallUser is herma's hook installer: it creates or updates the managed
 // SessionStart hook at user level, so it runs in every folder:
-// ~/.claude/settings.json for Claude and ~/.codex/hooks.json for Codex.
+// ~/.claude/settings.json for Claude and hooks.json in codexHome (Codex's
+// $CODEX_HOME, normally ~/.codex) for Codex. When codexHome is not directly
+// in home, the Codex file is committed after the Claude one, not with it.
 // command returns the safely quoted command (normally from QuoteCommand) for
 // each client. The stable shell-comment marker identifies only this
 // installer's own entry. Existing malformed JSON, duplicate keys, and symlink
@@ -71,16 +73,29 @@ type plan struct {
 // is replaced only when replace is set; otherwise InstallUser returns
 // ErrDiffers. File replacements are individually atomic; a rare commit
 // failure may return already-completed installations alongside its error.
-func InstallUser(home, client string, command func(client string) (string, error), replace bool) ([]Installation, error) {
+func InstallUser(home, codexHome, client string, command func(client string) (string, error), replace bool) ([]Installation, error) {
+	if !filepath.IsAbs(codexHome) {
+		return nil, errors.New("the Codex home must be an absolute path")
+	}
+	codexHome = filepath.Clean(codexHome)
 	claude := plan{client: "claude", path: filepath.Join(".claude", "settings.json")}
-	codex := plan{client: "codex", path: filepath.Join(".codex", "hooks.json")}
+	codexRoot := filepath.Dir(codexHome)
+	codex := plan{client: "codex", path: filepath.Join(filepath.Base(codexHome), "hooks.json")}
 	switch client {
 	case "claude":
 		return install(home, []plan{claude}, command, replace)
 	case "codex":
-		return install(home, []plan{codex}, command, replace)
+		return install(codexRoot, []plan{codex}, command, replace)
 	case "both":
-		return install(home, []plan{claude, codex}, command, replace)
+		if codexRoot == filepath.Clean(home) {
+			return install(home, []plan{claude, codex}, command, replace)
+		}
+		installed, err := install(home, []plan{claude}, command, replace)
+		if err != nil {
+			return nil, err
+		}
+		more, err := install(codexRoot, []plan{codex}, command, replace)
+		return append(installed, more...), err
 	}
 	return nil, errors.New("hook client must be claude, codex, or both")
 }

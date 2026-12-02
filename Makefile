@@ -41,7 +41,8 @@ run:
 
 # macOS background service: a launch agent that runs the installed binary on
 # herma's data folder (credentials, database, socket, log) and starts again
-# at every login, so it survives a reboot.
+# at every login, so it survives a reboot. It does not install herma, so it
+# runs without sudo where BINDIR belongs to root; run make install first.
 # Optional: make service-start BACKUP_DIR=/path/to/synced/folder
 #           REVIEWER_CREDENTIALS=/path/to/reviewer.json HERMA_DIR=/path/to/data
 HERMA_DIR ?= $(HOME)/.config/herma
@@ -50,11 +51,12 @@ BACKUP_FLAGS = $(if $(BACKUP_DIR),--backup-dir "$(BACKUP_DIR)")
 REVIEWER_FLAGS = $(if $(REVIEWER_CREDENTIALS),--reviewer-credentials "$(REVIEWER_CREDENTIALS)")
 SERVE_ARGS = "$(BINDIR)/herma" --credentials "$(HERMA_DIR)/credentials.json" serve --db "$(HERMA_DIR)/knowledge.sqlite3" --listen 127.0.0.1:8765 $(BACKUP_FLAGS) $(REVIEWER_FLAGS)
 
-service-start: install service-plist
+service-start: service-plist
 	-launchctl bootout gui/$$(id -u)/local.herma 2>/dev/null
 	launchctl bootstrap gui/$$(id -u) "$(PLIST)"
 
 service-plist:
+	@test -x "$(BINDIR)/herma" || { echo "Install herma first: make install (sudo make install where $(BINDIR) belongs to root)." >&2; exit 1; }
 	@test -f "$(HERMA_DIR)/credentials.json" || { echo "Run herma init first (credentials go to $(HERMA_DIR))." >&2; exit 1; }
 	install -d "$(dir $(PLIST))"
 	{ printf '%s\n' '<?xml version="1.0" encoding="UTF-8"?>' \

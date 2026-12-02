@@ -120,7 +120,15 @@ func installHook(cfg config, args []string, stdout, stderr io.Writer) error {
 	// Without an explicit server and identity, the flag defaults would silently
 	// replace a working setup; keep it and say how to change it.
 	replace := cfg.urlSelected && cfg.identitySelected
-	installations, err := hooks.InstallUser(home, *agent, command, replace)
+	// The hook goes where Codex reads it, as the principles block does.
+	codexHome, err := rules.CodexHome()
+	if err != nil {
+		return err
+	}
+	if codexHome, err = filepath.Abs(codexHome); err != nil {
+		return err
+	}
+	installations, err := hooks.InstallUser(home, codexHome, *agent, command, replace)
 	if err != nil {
 		return differs(err)
 	}

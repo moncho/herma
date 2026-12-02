@@ -26,6 +26,17 @@ func TestInitCreatesReviewerAndLocalAgent(t *testing.T) {
 	if len(credentials["owner"].Token) != 64 || credentials["owner"].Token == credentials["local-agent"].Token {
 		t.Fatal("init tokens must be distinct 64-character secrets")
 	}
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = initCredentials(path)
+	if err == nil || !strings.Contains(err.Error(), "already initialized") {
+		t.Fatalf("second init: %v, want it to say herma is already initialized", err)
+	}
+	if after, _ := os.ReadFile(path); !bytes.Equal(before, after) {
+		t.Fatal("second init changed the credentials file")
+	}
 }
 
 func TestLoadCredentialsRejectsMalformedEntriesAndInvalidRoles(t *testing.T) {

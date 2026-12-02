@@ -23,6 +23,7 @@ describe('statusText', () => {
     ['server too old to say', parseStatus(run(JSON.stringify({ bound: true, role: 'agent', review: { total: 0 }, backup: { enabled: false }, version: { client: 'v0.3.0' } }))), 'herma ✓ · backup off'],
     ['failed', parseStatus(run('', 1, 'herma: knowledge base server is not running or reachable at http://127.0.0.1:8765; start herma serve\n')), 'herma ✗ knowledge base server is not running or reachable at http://'],
     ['reviewer', parseStatus(run(JSON.stringify({ bound: true, role: 'reviewer', review: { total: 0 }, backup: { enabled: false } }))), 'herma ✗ reviewer identity refused'],
+    ['read-only', parseStatus(run(JSON.stringify({ bound: true, role: 'read-only', review: { total: 0 }, backup: { enabled: false } }))), 'herma ✗ read-only identity refused'],
   ]
   for (const [name, status, want] of cases) {
     test(name, () => {

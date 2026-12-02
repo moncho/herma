@@ -368,7 +368,7 @@ func TestInstallWritesEachClientsCommandAndUpgradesV1(t *testing.T) {
 func TestInstallUserWritesUserLevelFiles(t *testing.T) {
 	home := t.TempDir()
 	command := commandForTest(t, "claude-agent")
-	installed, err := InstallUser(home, "both", sameCommand(command), false)
+	installed, err := InstallUser(home, filepath.Join(home, ".codex"), "both", sameCommand(command), false)
 	if err != nil || len(installed) != 2 {
 		t.Fatalf("%v %v", installed, err)
 	}
@@ -381,15 +381,37 @@ func TestInstallUserWritesUserLevelFiles(t *testing.T) {
 			t.Fatalf("%s command %q", name, cmd)
 		}
 	}
-	again, err := InstallUser(home, "both", sameCommand(command), false)
+	again, err := InstallUser(home, filepath.Join(home, ".codex"), "both", sameCommand(command), false)
 	if err != nil || again[0].Changed || again[1].Changed {
 		t.Fatalf("reinstall changed files: %v %v", again, err)
 	}
 }
 
+func TestInstallUserPutsTheCodexHookInTheCodexHome(t *testing.T) {
+	home := t.TempDir()
+	codexHome := filepath.Join(t.TempDir(), "codex-elsewhere")
+	installed, err := InstallUser(home, codexHome, "both", sameCommand(commandForTest(t, "worker")), false)
+	if err != nil || len(installed) != 2 {
+		t.Fatalf("%v %v", installed, err)
+	}
+	groups := readJSON(t, filepath.Join(codexHome, "hooks.json"))["hooks"].(map[string]any)["SessionStart"].([]any)
+	if cmd := groups[0].(map[string]any)["hooks"].([]any)[0].(map[string]any)["command"].(string); !strings.HasSuffix(cmd, marker) {
+		t.Fatalf("codex command %q", cmd)
+	}
+	if _, err := os.Stat(filepath.Join(home, ".codex")); !os.IsNotExist(err) {
+		t.Fatalf("~/.codex was touched: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(home, ".claude", "settings.json")); err != nil {
+		t.Fatalf("claude settings: %v", err)
+	}
+	if _, err := InstallUser(home, "relative/codex", "codex", sameCommand(commandForTest(t, "worker")), false); err == nil {
+		t.Fatal("a relative Codex home was accepted")
+	}
+}
+
 func TestInstallUserKeepsADifferentHookUnlessReplacing(t *testing.T) {
 	home := t.TempDir()
-	if _, err := InstallUser(home, "claude", sameCommand(commandForTest(t, "claude-agent")), false); err != nil {
+	if _, err := InstallUser(home, filepath.Join(home, ".codex"), "claude", sameCommand(commandForTest(t, "claude-agent")), false); err != nil {
 		t.Fatal(err)
 	}
 	path := filepath.Join(home, ".claude", "settings.json")
@@ -398,13 +420,13 @@ func TestInstallUserKeepsADifferentHookUnlessReplacing(t *testing.T) {
 		t.Fatal(err)
 	}
 	other := commandForTest(t, "local-agent")
-	if _, err := InstallUser(home, "claude", sameCommand(other), false); !errors.Is(err, ErrDiffers) {
+	if _, err := InstallUser(home, filepath.Join(home, ".codex"), "claude", sameCommand(other), false); !errors.Is(err, ErrDiffers) {
 		t.Fatalf("err = %v, want ErrDiffers", err)
 	}
 	if after, _ := os.ReadFile(path); !bytes.Equal(after, before) {
 		t.Fatalf("refused install changed the file: %s", after)
 	}
-	replaced, err := InstallUser(home, "claude", sameCommand(other), true)
+	replaced, err := InstallUser(home, filepath.Join(home, ".codex"), "claude", sameCommand(other), true)
 	if err != nil || !replaced[0].Changed {
 		t.Fatalf("replace: %v %v", replaced, err)
 	}
