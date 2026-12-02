@@ -76,6 +76,8 @@ Setup and server
   init                                             Create owner and local-agent credentials
   uninstall                                        Undo setup; keeps your identities and records
   identity add NAME [--role ROLE]                  Add an identity (agent, read-only, reviewer)
+  identity add NAME --invite URL                   Add one and print an invite for another machine
+  join [INVITE]                                    Join a server from an invite (pasted on stdin)
   identity revoke NAME                             Remove an identity
   whoami                                           Show the identity and role in use
   version                                          Show the herma version
@@ -214,6 +216,8 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		return setupCommand(ctx, cfg, rest, stdout, stderr)
 	case "uninstall":
 		return uninstallCommand(cfg, rest, stdout, stderr)
+	case "join":
+		return joinCommand(ctx, cfg, rest, stdin, stdout, stderr)
 	case "create":
 		return create(ctx, cfg, rest, stdout, stderr)
 	case "update":
@@ -686,7 +690,7 @@ func get(ctx context.Context, cfg config, args []string, stdout, stderr io.Write
 }
 
 func identityCommand(cfg config, args []string, stdout, stderr io.Writer) error {
-	usage := errors.New("usage: herma [global flags] identity add NAME [--role agent|read-only|reviewer] [--client-file PATH] | identity revoke NAME")
+	usage := errors.New("usage: herma [global flags] identity add NAME [--role agent|read-only|reviewer] [--client-file PATH | --invite URL] | identity revoke NAME")
 	if len(args) < 2 || strings.HasPrefix(args[1], "-") {
 		return usage
 	}
@@ -696,8 +700,20 @@ func identityCommand(cfg config, args []string, stdout, stderr io.Writer) error 
 		fs := flags("identity add", stderr)
 		role := fs.String("role", string(store.RoleAgent), "reviewer, agent, or read-only")
 		clientFile := fs.String("client-file", "", "also write a new credentials file holding only this identity, for a client on another machine")
+		inviteURL := fs.String("invite", "", "also print an invite for another machine that reaches the server at this URL; herma join takes it there")
 		if err := parse(fs, args[2:]); err != nil {
 			return err
+		}
+		if *clientFile != "" && *inviteURL != "" {
+			return errors.New("identity add takes --client-file or --invite, not both")
+		}
+		if *inviteURL != "" {
+			if store.Role(*role) == store.RoleReviewer {
+				return errors.New("a reviewer cannot be invited: reviewer tokens work only on the server's local socket")
+			}
+			if _, err := client.New(*inviteURL, "unused"); err != nil {
+				return fmt.Errorf("--invite: %w", err)
+			}
 		}
 		if err := addIdentity(cfg.credentials, name, store.Role(*role), *clientFile); err != nil {
 			return err
@@ -706,6 +722,14 @@ func identityCommand(cfg config, args []string, stdout, stderr io.Writer) error 
 		if *clientFile != "" {
 			result["client_file"] = *clientFile
 			result["message"] += " Move the client file to the other machine privately and delete it here."
+		}
+		if *inviteURL != "" {
+			line, err := inviteFor(cfg.credentials, name, *inviteURL)
+			if err != nil {
+				return err
+			}
+			result["invite"] = line
+			result["message"] += " On the other machine, run herma join and paste the invite. It holds the token: send it privately, and revoke the identity if it leaks."
 		}
 		return output(stdout, result)
 	case "revoke":
