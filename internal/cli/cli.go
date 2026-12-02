@@ -83,6 +83,7 @@ Setup and server
   hook session-start [--client claude|codex]       Run as the session hook
   hook refresh [--seen STATE]                      Report principles changed since STATE
   serve [--db PATH] [--listen HOST:PORT]           Run the server
+  service start|stop|status                        Run the server in the background (macOS)
   backup status                                    Show automatic snapshot status
   restore SNAPSHOT|DIR [--db PATH]                 Restore a snapshot (server stopped)
 
@@ -205,6 +206,8 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		return restore(cfg, rest, stdout, stderr)
 	case "serve":
 		return serve(ctx, cfg, rest, stderr)
+	case "service":
+		return serviceCommand(cfg, rest, stdout, stderr)
 	case "create":
 		return create(ctx, cfg, rest, stdout, stderr)
 	case "update":

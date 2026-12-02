@@ -1,4 +1,4 @@
-.PHONY: build install uninstall test run release service-start service-plist service-stop service-status
+.PHONY: build install uninstall test run release service-start service-stop service-status
 
 # The version comes from the nearest tag (v0.1.0, v0.1.0-3-gabc1234, or
 # -dirty); override it with: make build VERSION=v0.2.0
@@ -39,42 +39,20 @@ test:
 run:
 	go run -buildvcs=false ./cmd/herma serve
 
-# macOS background service: a launch agent that runs the installed binary on
-# herma's data folder (credentials, database, socket, log) and starts again
-# at every login, so it survives a reboot. It does not install herma, so it
-# runs without sudo where BINDIR belongs to root; run make install first.
+# macOS background service: thin wrappers around herma service, which writes
+# the launch agent. It runs the installed herma on its data folder and starts
+# again at every login. It does not install herma; run make install first.
 # Optional: make service-start BACKUP_DIR=/path/to/synced/folder
 #           REVIEWER_CREDENTIALS=/path/to/reviewer.json HERMA_DIR=/path/to/data
 HERMA_DIR ?= $(HOME)/.config/herma
-PLIST = $(HOME)/Library/LaunchAgents/local.herma.plist
-BACKUP_FLAGS = $(if $(BACKUP_DIR),--backup-dir "$(BACKUP_DIR)")
-REVIEWER_FLAGS = $(if $(REVIEWER_CREDENTIALS),--reviewer-credentials "$(REVIEWER_CREDENTIALS)")
-SERVE_ARGS = "$(BINDIR)/herma" --credentials "$(HERMA_DIR)/credentials.json" serve --db "$(HERMA_DIR)/knowledge.sqlite3" --listen 127.0.0.1:8765 $(BACKUP_FLAGS) $(REVIEWER_FLAGS)
+SERVICE = HERMA_DIR="$(HERMA_DIR)" "$(BINDIR)/herma" service
 
-service-start: service-plist
-	-launchctl bootout gui/$$(id -u)/local.herma 2>/dev/null
-	launchctl bootstrap gui/$$(id -u) "$(PLIST)"
-
-service-plist:
+service-start:
 	@test -x "$(BINDIR)/herma" || { echo "Install herma first: make install (sudo make install where $(BINDIR) belongs to root)." >&2; exit 1; }
-	@test -f "$(HERMA_DIR)/credentials.json" || { echo "Run herma init first (credentials go to $(HERMA_DIR))." >&2; exit 1; }
-	install -d "$(dir $(PLIST))"
-	{ printf '%s\n' '<?xml version="1.0" encoding="UTF-8"?>' \
-		'<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">' \
-		'<plist version="1.0">' '<dict>' \
-		'<key>Label</key><string>local.herma</string>' \
-		'<key>ProgramArguments</key>' '<array>'; \
-	  for arg in $(SERVE_ARGS); do printf '<string>%s</string>\n' "$$arg"; done; \
-	  printf '%s\n' '</array>' \
-		'<key>RunAtLoad</key><true/>' '<key>KeepAlive</key><true/>' \
-		'<key>StandardOutPath</key><string>$(HERMA_DIR)/server.log</string>' \
-		'<key>StandardErrorPath</key><string>$(HERMA_DIR)/server.log</string>' \
-		'</dict>' '</plist>'; } > "$(PLIST)"
-	plutil -lint "$(PLIST)"
+	$(SERVICE) start $(if $(BACKUP_DIR),--backup-dir "$(BACKUP_DIR)") $(if $(REVIEWER_CREDENTIALS),--reviewer-credentials "$(REVIEWER_CREDENTIALS)")
 
 service-stop:
-	launchctl bootout gui/$$(id -u)/local.herma
-	rm -f "$(PLIST)"
+	$(SERVICE) stop
 
 service-status:
-	launchctl list local.herma
+	$(SERVICE) status

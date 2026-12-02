@@ -68,22 +68,38 @@ request to reload credentials.
 
 ## Running as a macOS service
 
-Once credentials have been initialized, use these commands to run the service
+Once credentials have been initialized, run the server in the background,
 independently of a terminal or chat. Stop any foreground `herma serve` process
-before switching to the background service.
+first.
 
 ```sh
-make service-start
-make service-status
+herma service start
+herma service status
 herma list
 ```
 
+`herma service start` writes a launch agent,
+`~/Library/LaunchAgents/local.herma.plist`, that runs the herma you started it
+with on the data folder (`HERMA_DIR` picks another), and loads it. macOS
+manages the process, restarts it if it fails and starts it again at every
+login, so it survives a reboot once you log in. Logs are in `server.log` in
+the data folder. It needs no checkout and no `sudo`. It refuses to start
+without credentials (run `herma init` first) and from a temporary `go run`
+build. Running it again replaces the agent, for example with new options or
+after installing a new herma. Credential changes are picked up automatically.
+
+`herma service status` reports whether the agent is `installed` (the file
+exists), `loaded` into launchd and `running`, with its `pid`. `herma service
+stop` unloads the agent and removes its file. From a checkout, `make
+service-start`, `make service-stop` and `make service-status` run the same
+commands with the installed herma; `make service-start` takes `BACKUP_DIR=…`
+and `REVIEWER_CREDENTIALS=…`.
+
 To take automatic backups, pass a folder that your sync tool copies off the
-machine, such as iCloud Drive or Dropbox. Use an absolute path, because launchd
-starts the service from another directory:
+machine, such as iCloud Drive or Dropbox. It must exist:
 
 ```sh
-make service-start BACKUP_DIR="$HOME/Library/Mobile Documents/com~apple~CloudDocs/herma-backups"
+herma service start --backup-dir "$HOME/Library/Mobile Documents/com~apple~CloudDocs/herma-backups"
 ```
 
 macOS keeps background services out of iCloud Drive until you allow it: add the
@@ -92,30 +108,20 @@ the service waits on the folder and logs that it is still waiting. macOS ties
 the permission to the binary, so a newly built herma may need it again.
 
 Give each database its own folder. On a new machine, run `herma restore` before
-starting the service with `BACKUP_DIR`: herma refuses to serve a database with
-fewer revisions than the newest snapshot in the folder.
+starting the service with a backup folder: herma refuses to serve a database
+with fewer revisions than the newest snapshot in the folder.
 
 To keep the reviewer token out of the agents' `credentials.json`, add
-`REVIEWER_CREDENTIALS=/absolute/path/reviewer.json`; see
+`--reviewer-credentials /absolute/path/reviewer.json`; see
 [keeping the reviewer token out of the agents' file](#keeping-the-reviewer-token-out-of-the-agents-file).
 
 In the foreground, use `herma serve --backup-dir DIR`. See
-[backups and restore](#backups-and-restore).
-
-`make service-start` writes a launch agent,
-`~/Library/LaunchAgents/local.herma.plist`, that runs the installed binary on the
-data folder (`HERMA_DIR=…` picks another). macOS manages the process, restarts
-it if it fails and starts it again at every login, so it survives a reboot once
-you log in. Logs are in `server.log` in the data folder. To stop it and remove
-the launch agent, run `make service-stop`; to change the variables, run
-`make service-start` again. It does not install herma: to deploy a new build
-from a checkout, run `sudo make install` and then `make service-start`, and it
-stops with "Install herma first" when no herma is installed in `BINDIR`. Credential changes are picked up
-automatically.
+[backups and restore](#backups-and-restore). On Linux, run `herma serve` under
+your own service manager; `herma service` works only on macOS.
 
 If a client reports `connection refused`, or a reviewer command reports that
 nothing is listening on the socket, no service is running for these credentials.
-Start it with `make service-start` on macOS, or keep `herma serve` running in
+Start it with `herma service start` on macOS, or keep `herma serve` running in
 another terminal. The database and credentials remain on disk when the server
 stops; do not reinitialize them.
 
@@ -253,7 +259,7 @@ and the token are not part of the line. The last form is a usage count that coul
 still answered. Requests the caller got wrong (invalid input, a missing
 record, a version conflict, a refused role) and requests the caller abandoned
 are not logged. `herma serve` in a terminal prints these lines there;
-`make service-start` sends them to `server.log` in the data folder.
+`herma service start` sends them to `server.log` in the data folder.
 
 ## Export
 
@@ -300,11 +306,11 @@ stale. Sessions also get a one-line warning at startup when backups are enabled
 and stale.
 
 Give each database its own backup folder. On a new machine, run `herma restore`
-before starting `herma serve --backup-dir` (or `make service-start BACKUP_DIR=…`):
+before starting `herma serve --backup-dir` (or `herma service start --backup-dir`):
 herma refuses to serve a database that has fewer revisions than the newest
 snapshot in the folder, and tells you to restore or pick another
 folder. If the macOS service runs on the machine you are restoring on, stop it
-with `make service-stop` first.
+with `herma service stop` first.
 
 To restore after losing the machine:
 
@@ -312,7 +318,7 @@ To restore after losing the machine:
 herma init
 herma restore /path/to/synced/herma-backups
 herma serve --backup-dir /path/to/synced/herma-backups
-# or, on macOS: make service-start BACKUP_DIR=/path/to/synced/herma-backups
+# or, on macOS: herma service start --backup-dir /path/to/synced/herma-backups
 herma identity add session-a
 ```
 
