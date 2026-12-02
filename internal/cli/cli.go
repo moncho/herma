@@ -79,7 +79,7 @@ Setup and server
   whoami                                           Show the identity and role in use
   version                                          Show the herma version
   upgrade [--check] [--version vX.Y.Z]             Install a release build over this binary
-  project bind --project ID [--dir PATH]           Bind a checkout to a project
+  project bind [--project ID] [--dir PATH]         Bind a checkout, creating its project if needed
   hook install --client claude|codex|both          Install the user-level session hook
   hook session-start [--client claude|codex]       Run as the session hook
   hook refresh [--seen STATE]                      Report principles changed since STATE

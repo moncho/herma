@@ -10,8 +10,11 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strconv"
+	"strings"
 
+	"github.com/moncho/herma/internal/client"
 	"github.com/moncho/herma/internal/project"
 	"github.com/moncho/herma/internal/store"
 )
@@ -25,17 +28,18 @@ func contextBudget(n int) error {
 
 func bindProject(ctx context.Context, cfg config, args []string, stdout, stderr io.Writer) error {
 	if len(args) == 0 || args[0] != "bind" {
-		return errors.New("usage: herma project bind --project ID [--dir PATH] [--max-bytes N]")
+		return errors.New("usage: herma project bind [--project ID | --title NAME] [--dir PATH] [--max-bytes N]")
 	}
 	fs := flags("project bind", stderr)
-	id := fs.String("project", "", "existing project record ID (required)")
+	id := fs.String("project", "", "existing project record ID; without it, the project titled like the folder, created when there is none")
+	title := fs.String("title", "", "project title to find or create when --project is not given (default: the folder's name)")
 	dir := fs.String("dir", ".", "repository directory to bind")
 	budget := fs.Int("max-bytes", project.DefaultMaxBytes, "maximum context bytes, including metadata")
 	if err := parse(fs, args[1:]); err != nil {
 		return err
 	}
-	if *id == "" {
-		return errors.New("project bind requires --project ID")
+	if *id != "" && *title != "" {
+		return errors.New("project bind takes --project or --title, not both")
 	}
 	if err := contextBudget(*budget); err != nil {
 		return err
@@ -43,6 +47,19 @@ func bindProject(ctx context.Context, cfg config, args []string, stdout, stderr 
 	c, err := cfg.client()
 	if err != nil {
 		return err
+	}
+	how := "given"
+	if *id == "" {
+		if *title == "" {
+			abs, err := filepath.Abs(*dir)
+			if err != nil {
+				return err
+			}
+			*title = filepath.Base(abs)
+		}
+		if *id, how, err = findOrCreateProject(ctx, c, *title); err != nil {
+			return err
+		}
 	}
 	data, err := c.Do(ctx, http.MethodGet, "/v1/records/"+url.PathEscape(*id), nil, nil, "")
 	if err != nil {
@@ -59,7 +76,49 @@ func bindProject(ctx context.Context, cfg config, args []string, stdout, stderr 
 	if err != nil {
 		return err
 	}
-	return output(stdout, map[string]any{"project_id": *id, "max_bytes": *budget, "path": path})
+	return output(stdout, map[string]any{"project_id": *id, "project_title": record.Title, "project": how, "max_bytes": *budget, "path": path})
+}
+
+// findOrCreateProject returns the one unarchived project titled exactly
+// title, so a second clone binds to the same project, or creates it when
+// there is none. Several with that title are refused rather than guessed.
+func findOrCreateProject(ctx context.Context, c *client.Client, title string) (string, string, error) {
+	data, err := c.Do(ctx, http.MethodGet, "/v1/records", url.Values{"kind": {"project"}, "q": {title}, "limit": {"200"}}, nil, "")
+	if err != nil {
+		return "", "", err
+	}
+	var page struct {
+		Items []store.Record `json:"items"`
+	}
+	if err := json.Unmarshal(data, &page); err != nil {
+		return "", "", err
+	}
+	var matches []string
+	for _, r := range page.Items {
+		if r.Title == title && !r.Archived {
+			matches = append(matches, r.ID)
+		}
+	}
+	switch len(matches) {
+	case 1:
+		return matches[0], "found", nil
+	case 0:
+	default:
+		return "", "", fmt.Errorf("several projects are titled %q (%s); pass --project ID", title, strings.Join(matches, ", "))
+	}
+	requestID, err := randomID()
+	if err != nil {
+		return "", "", err
+	}
+	data, err = c.Do(ctx, http.MethodPost, "/v1/records", nil, map[string]any{"kind": "project", "title": title, "status": "active"}, requestID)
+	if err != nil {
+		return "", "", err
+	}
+	var created store.Record
+	if err := json.Unmarshal(data, &created); err != nil {
+		return "", "", err
+	}
+	return created.ID, "created", nil
 }
 
 func projectContextCommand(ctx context.Context, cfg config, args []string, stdout, stderr io.Writer) error {
