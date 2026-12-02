@@ -4,9 +4,9 @@ Sessions on another machine, such as a laptop, get the same principles, index
 and Claude Code status line as the machine that runs the herma server.
 Reviewing stays on the server machine.
 
-The *server machine* runs `herma serve`; the *client machine* is the one you
-are adding. Each client machine gets its own *identity*: a name and token the
-server knows it by.
+The *server machine* runs the herma server; the *client machine* is the one
+you are adding. Each client machine gets its own *identity*: a name and token
+the server knows it by.
 
 You need the server set up as in
 [set up herma on one machine](set-up-one-machine.md), and a tunnel that makes
@@ -14,57 +14,38 @@ its port reachable from the client machine, such as Tailscale Serve in front
 of `127.0.0.1:8765`. The steps use `https://herma.example.ts.net` for its
 address.
 
-## 1. Create the machine's identity
+## 1. Invite the machine
 
 On the server machine:
 
 ```sh
-herma identity add laptop --client-file ~/laptop-credentials.json
+herma identity add laptop --invite https://herma.example.ts.net
 ```
 
-```json
-{
-  "client_file": "/Users/YOU/laptop-credentials.json",
-  "credentials": "/Users/YOU/.config/herma/credentials.json",
-  "identity": "laptop",
-  "message": "The running server loads new identities within a few seconds. Move the client file to the other machine privately and delete it here.",
-  "role": "agent",
-  "status": "created"
-}
-```
+The output's `invite` is one line starting with `herma-invite:`. It holds the
+new identity's token, so treat it like a password: send it to yourself
+privately, for example through a password manager, not a chat or an email.
 
-The client file holds only the new identity, readable by you alone.
+## 2. Install herma on the client machine
 
-## 2. Move the file to the client machine
+Install it as in step 1 of
+[set up herma on one machine](set-up-one-machine.md#1-install-herma). Don't
+run `herma setup` there.
 
-On the client machine, create herma's folder:
+## 3. Join
+
+On the client machine:
 
 ```sh
-mkdir -p ~/.config/herma && chmod 700 ~/.config/herma
+herma join
 ```
 
-Copy the file there privately, for example with `scp`, as
-`~/.config/herma/credentials.json`, and keep it readable by you alone:
-
-```sh
-chmod 600 ~/.config/herma/credentials.json
-```
-
-Then delete `~/laptop-credentials.json` on the server machine.
-
-## 3. Install herma on the client machine
-
-Install it as in step 1 of [set up herma on one machine](set-up-one-machine.md#1-install-herma).
-Don't run `herma init` or start a service here.
-
-## 4. Load your principles into its sessions
-
-```sh
-herma --url https://herma.example.ts.net --identity laptop hook install --client both
-```
+Paste the invite line and press Enter. herma checks it with the server, stores
+the identity in `~/.config/herma/credentials.json`, readable by you alone, and
+installs the session hook for Claude Code and Codex with the server's address.
 
 To bind a repository on this machine, run `project bind` from its root with
-the same two flags, as in
+`--url` and `--identity`, as the output's `next` line shows, or as in
 [give a repository its own principles](repository-principles.md).
 
 ## Check that it worked
@@ -89,14 +70,19 @@ On the server machine:
 herma identity revoke laptop
 ```
 
-The machine loses access within a few seconds.
+The machine and its invite lose access within a few seconds. On the client
+machine, `herma uninstall` removes the hook and plugin.
 
 ## If something goes wrong
 
-- **"not running or reachable".** The client can't reach the server. Check
-  that the tunnel is up on the server machine and that `--url` names it.
-- **`identity "laptop" is not in the credentials file`.** The file is not at
-  `~/.config/herma/credentials.json`, or you named another identity.
+- **`herma join` can't reach the server.** Check that the tunnel is up on the
+  server machine and that the invite's address is the one clients use.
+- **"not a herma invite" or "the invite is damaged".** The line was cut or
+  changed. Copy the whole line again.
+- **"the server knows this token as …".** The invite names a different
+  identity than its token. Make a new invite.
+- **The invite leaked.** Revoke the identity on the server machine and invite
+  the machine again under a new name.
 - **`reviewer_requires_socket`.** Reviewer commands work only on the server
   machine. Review there.
 - **A cloud session can't keep a credentials file.** Give it `HERMA_URL` and

@@ -37,7 +37,7 @@ Last, on the machine that runs the server:
 
 ```sh
 sudo herma upgrade
-launchctl kickstart -k gui/$(id -u)/local.herma
+herma service restart
 ```
 
 The second command restarts the service, which keeps running the old version

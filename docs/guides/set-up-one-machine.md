@@ -30,33 +30,31 @@ herma version
 herma v0.4.0
 ```
 
-## 2. Create your identities
+## 2. Set it up
 
 ```sh
-herma init
+herma setup
 ```
 
-```json
-{
-  "agent": "local-agent",
-  "credentials": "/Users/YOU/.config/herma/credentials.json",
-  "reviewer": "owner",
-  "status": "created"
-}
-```
+This does three things, and says what each one did:
 
-This creates two identities in `~/.config/herma`. `owner` is you, the reviewer:
-only it can accept a proposal. `local-agent` is what your agents use. Commands
-run as `local-agent` unless you pass `--identity owner`.
+- It creates two identities in `~/.config/herma`. `owner` is you, the
+  reviewer: only it can accept a proposal. `local-agent` is what your agents
+  use. Commands run as `local-agent` unless you pass `--identity owner`.
+- It starts herma in the background. It restarts if it fails and starts again
+  each time you log in.
+- It adds a session hook to Claude Code and to Codex, for each one installed
+  here, so it runs in every folder. In Claude Code it also adds a herma status
+  line.
 
-## 3. Start the service
+Its output shows `"server": "ok"` once herma answers. The `hook` part
+includes `permission_advice`. Follow it: it keeps agents from reading the
+reviewer's token.
 
-```sh
-make service-start
-```
+In Codex, open `/hooks` once and trust the herma hook. Then start a new
+session in each client.
 
-herma now runs in the background, restarts if it fails and starts again each
-time you log in. Check that it answers:
+## Check that it worked
 
 ```sh
 herma status
@@ -88,25 +86,7 @@ herma status
 `"server": "ok"` means it is running. Backups are off for now;
 [back up and restore](back-up-and-restore.md) turns them on.
 
-## 4. Load your principles into every session
-
-```sh
-herma hook install --client both
-```
-
-This adds a session hook to Claude Code and Codex, so it runs in every folder.
-In Claude Code it also adds a herma status line. Use `--client claude` or
-`--client codex` if you use only one.
-
-The output ends with `permission_advice`. Follow it: it keeps agents from
-reading the reviewer's token.
-
-In Codex, open `/hooks` once and trust the herma hook. Then start a new
-session in each client.
-
-## Check that it worked
-
-Propose a principle as an agent would, review it, and accept it:
+Now propose a principle as an agent would, review it, and accept it:
 
 ```sh
 herma create --kind principle --title 'Say what you checked' \
@@ -136,19 +116,23 @@ To try it without keeping it, reject it afterwards:
 
 ## If something goes wrong
 
-- **`connection refused` or "not running or reachable".** The service is not
-  running. Run `make service-status`, then `make service-start` again. Your
-  data stays on disk; do not run `herma init` again.
-- **`herma init` says herma is already initialized.** You already have
-  identities. Keep them and go on to step 3.
-- **`make service-start` says "Run herma init first".** Run step 2.
-- **`make service-start` says "Install herma first".** Run step 1.
+- **`"server"` says it is not answering yet.** herma may still be starting.
+  Run `herma status` in a few seconds. If it still fails, run
+  `herma service status` and read `server.log` in `~/.config/herma`.
+- **`connection refused` or "not running or reachable" later on.** The service
+  stopped. Run `herma service start`. Your data stays on disk; don't delete
+  `~/.config/herma`.
+- **The hook part says `skipped`.** Neither `~/.claude` nor `~/.codex` exists.
+  Install Claude Code or Codex, then run `herma setup` again.
 - **The status line shows `herma ✗`.** Its message says why; see
   [status line states](../reference/claude-plugin.md#status-line).
 - **Codex sessions get no principles.** Trust the hook in `/hooks`, then start
   a new session.
-- **You installed with `go run`.** The hook points at the binary it was
-  installed with, so install with `sudo make install` and run step 4 again.
+- **`herma setup` says it is a temporary build.** You ran it with `go run`.
+  Install with `sudo make install` and run `herma setup` again.
+
+Running `herma setup` again is safe: it keeps what is already there. To remove
+herma, run `herma uninstall`; it keeps your identities and records.
 
 For every option these steps leave out, see
 [session hooks](../reference/sessions.md) and [the server](../reference/server.md).

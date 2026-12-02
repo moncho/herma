@@ -32,38 +32,39 @@ the PATH. Ask before writing outside the person's home folder.
 ## 3. Ask which setup they want
 
 - A new herma on this machine: continue with step 4.
-- Joining a herma server that already runs elsewhere: they need its URL and an
-  agent token from whoever runs it. Do not run `herma init`. Follow
+- Joining a herma server that already runs elsewhere: whoever runs it makes an
+  invite with `herma identity add NAME --invite URL`. Ask the person to run
+  `herma join` themselves and paste the invite: it holds a token, so keep it
+  out of your context. Then skip to step 5. Details:
   https://github.com/moncho/herma/blob/main/docs/guides/add-another-machine.md
-  instead.
 
-## 4. Initialize and start the service
-
-```sh
-herma init      # creates `owner` (the reviewer) and `local-agent` in ~/.config/herma
-herma serve     # keep this running in its own terminal
-```
-
-`herma init` does not overwrite existing credentials. Never read, print or use
-the reviewer's token: reviewing is the person's job, not yours.
-
-## 5. Load principles into every session
+## 4. Set herma up
 
 ```sh
-herma hook install --client both   # or claude, or codex
+herma setup
 ```
 
-This edits the person's Claude Code and Codex configuration, so confirm with
-them first.
+It creates `owner` (the reviewer) and `local-agent` in ~/.config/herma, starts
+herma in the background on macOS (elsewhere, keep `herma serve` running in its
+own terminal), and installs the session hook in the person's Claude Code and
+Codex configuration. That edits their settings, so confirm with them first. It
+keeps what is already there. Never read, print or use the reviewer's token:
+reviewing is the person's job, not yours.
 
-## 6. Bind this repository (optional)
+## 5. Bind this repository (optional)
 
 From the repository root, to give its sessions their own principles and index:
 
 ```sh
-herma create --kind project --title 'My repository' --status active
-herma project bind --project PROJECT_ID
+herma project bind
 ```
+
+It finds or creates a project named after the folder.
+
+## 6. Restart the sessions
+
+New Claude Code and Codex sessions load the principles. In Codex, the person
+trusts the herma hook once through `/hooks`.
 
 ## 7. Hand over
 

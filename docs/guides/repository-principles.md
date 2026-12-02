@@ -9,32 +9,30 @@ Its `.herma-project.json` file names the project.
 You need herma set up on this machine; see
 [set up herma on one machine](set-up-one-machine.md).
 
-## 1. Create a project
+## 1. Bind the repository
 
 From the repository root:
 
 ```sh
-herma create --kind project --title 'My repository' --status active
-```
-
-The output's `id` is the project ID, such as
-`rec_9af8eae297adda8671d0e439d82ba7f2`.
-
-## 2. Bind the repository
-
-```sh
-herma project bind --project PROJECT_ID
+herma project bind
 ```
 
 ```json
 {
   "max_bytes": 10000,
   "path": "/Users/YOU/code/my-repository/.herma-project.json",
-  "project_id": "PROJECT_ID"
+  "project": "created",
+  "project_id": "rec_5f64be531d0ee3d00ddfc54ab6b5629c",
+  "project_title": "my-repository"
 }
 ```
 
-## 3. Commit the binding
+herma names the project after the folder. If a project with that name already
+exists, as when you bind a second clone, it uses that one and says `"found"`.
+Pass `--title NAME` for another name, or `--project PROJECT_ID` for a project
+you already have.
+
+## 2. Commit the binding
 
 ```sh
 git add .herma-project.json
@@ -44,10 +42,10 @@ git commit -m 'chore: bind the repository to herma'
 It holds only the project ID and a size budget, no address or token. Committed,
 it binds every clone and worktree.
 
-## 4. Add the repository's principles
+## 3. Add the repository's principles
 
 Agents working here propose principles for this project when a rule applies
-only here. You can propose one yourself:
+only here. You can propose one yourself, with the `project_id` from step 1:
 
 ```sh
 herma create --kind principle --project PROJECT_ID \
@@ -82,6 +80,8 @@ Delete `.herma-project.json` and `.claude/rules/herma/`.
 
 - **`"bound": false`.** Run the command inside the repository, and check that
   `.herma-project.json` is there.
+- **`project bind` says several projects have that title.** Pick one of the
+  IDs it lists and pass it with `--project`.
 - **Sessions say "check this repository's .herma-project.json binding".**
   herma could not read the file. Delete it and run `project bind` again.
 - **`project bind` refuses to change an existing binding.** Edit

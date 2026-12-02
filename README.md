@@ -28,11 +28,10 @@ keep dates out of status updates without being told again.
 On a Mac, from a checkout, with Go 1.27 or later:
 
 ```sh
-sudo make install                    # put herma in /usr/local/bin
-herma init                           # create you (owner, the reviewer) and your agents' identity
-make service-start                   # run herma in the background
-herma hook install --client both     # load your principles into Claude Code and Codex
-herma review                         # see what agents propose
+sudo make install      # put herma in /usr/local/bin
+herma setup            # identities, background service, and the hook for Claude Code and Codex
+herma project bind     # in a repository: give it its own principles and index
+herma review           # see what agents propose
 ```
 
 [Set up herma on one machine](docs/guides/set-up-one-machine.md) walks through

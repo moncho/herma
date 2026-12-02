@@ -24,7 +24,7 @@ System Settings → Privacy & Security → Full Disk Access, add
 ## 3. Restart the service with backups on
 
 ```sh
-make service-start BACKUP_DIR="$HOME/Library/Mobile Documents/com~apple~CloudDocs/herma-backups"
+herma service start --backup-dir "$HOME/Library/Mobile Documents/com~apple~CloudDocs/herma-backups"
 ```
 
 herma takes a snapshot now, every six hours, and when it stops, and keeps the
@@ -59,25 +59,25 @@ Install herma as in [set up herma on one machine](set-up-one-machine.md#1-instal
 wait for your sync tool to bring the folder over, then:
 
 ```sh
-herma init
 herma restore "$HOME/Library/Mobile Documents/com~apple~CloudDocs/herma-backups"
-make service-start BACKUP_DIR="$HOME/Library/Mobile Documents/com~apple~CloudDocs/herma-backups"
+herma setup --backup-dir "$HOME/Library/Mobile Documents/com~apple~CloudDocs/herma-backups"
 ```
 
-`herma restore` picks the newest snapshot that passes its checks. `herma init`
-creates new tokens, so give each client machine a new identity, as in
+`herma restore` picks the newest snapshot that passes its checks. `herma setup`
+then starts herma with backups on and creates new tokens, so give each client machine a new identity, as in
 [add another machine](add-another-machine.md).
 
 ## Move the server to another machine
 
-1. Stop the service on the old machine: `make service-stop`.
-2. On the new machine, install herma and restore, without `herma init`:
+1. Stop the service on the old machine: `herma service stop`.
+2. On the new machine, install herma and restore, without `herma setup`:
    `herma restore FOLDER`.
 3. Copy the old machine's credentials file,
    `~/.config/herma/credentials.json`, privately to the same place on the new
    machine, so your clients keep working.
-4. Start the service with `make service-start BACKUP_DIR=FOLDER`, and point
-   the tunnel at the new machine.
+4. Run `herma setup --backup-dir FOLDER`: it keeps the copied identities,
+   starts the service and installs the hook. Point the tunnel at the new
+   machine.
 
 ## Keep a readable copy
 
@@ -100,7 +100,7 @@ it back; restore from a snapshot instead.
 - **`server.log` says herma is still waiting on the folder.** Grant Full Disk
   Access as in step 2. A newly built herma may need it again.
 - **`herma restore` refuses because a server is running.** Run
-  `make service-stop` first.
+  `herma service stop` first.
 - **`herma restore` refuses to overwrite the database.** Add `--replace`: it
   keeps the current files aside instead of deleting them.
 - **`"stale": true`, or `backup 2d ⚠` in the status line.** No snapshot

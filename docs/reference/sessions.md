@@ -24,13 +24,19 @@ herma --identity CODEX_IDENTITY hook install --client codex
 Prefer this when both clients work on the same projects and you want each
 record to show which one wrote it; `--client both` is simpler when one identity
 is enough. Installation needs no binding. To also give a repository its own principles and a coordination
-summary, create one herma project for it and bind it from the repository root.
-Replace `PROJECT_ID` with the ID returned by the first command:
+summary, bind it to a herma project from the repository root:
 
 ```sh
-herma create --kind project --title 'My repository' --status active
-herma project bind --project PROJECT_ID --max-bytes 10000
+herma project bind
 ```
+
+Without `--project`, bind looks for the one unarchived project titled exactly
+like the folder (or `--title NAME`) and binds to it, so another clone joins the
+same project; it creates an active project with that title when there is none,
+and refuses, listing their IDs, when several share it. `--project ID` binds to
+that project instead and cannot be combined with `--title`. `--max-bytes N`
+sets the context budget (default 10000). The output says whether the project
+was `given`, `found` or `created`.
 
 The hook records the absolute paths of the herma executable and the credentials
 file. Install the hook using an installed executable, not `go run`: the hook must be

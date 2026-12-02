@@ -85,8 +85,17 @@ manages the process, restarts it if it fails and starts it again at every
 login, so it survives a reboot once you log in. Logs are in `server.log` in
 the data folder. It needs no checkout and no `sudo`. It refuses to start
 without credentials (run `herma init` first) and from a temporary `go run`
-build. Running it again replaces the agent, for example with new options or
-after installing a new herma. Credential changes are picked up automatically.
+build. Running it again replaces the agent with exactly the options you give
+it, so pass `--backup-dir` again to keep backups. `herma service restart`
+restarts the running agent with the options it has, for example after
+`herma upgrade`. Credential changes are picked up automatically.
+
+`herma setup` creates the identities when there are none, runs
+`herma service start` (with `--backup-dir` when you pass it), installs the
+session hook for each of Claude Code and Codex that has a home folder here,
+and waits up to ten seconds for the server to answer. It keeps what is
+already there, so running it again is safe. Off macOS it skips the service
+and says to run `herma serve` yourself.
 
 `herma service status` reports whether the agent is `installed` (the file
 exists), `loaded` into launchd and `running`, with its `pid`. `herma service
@@ -200,8 +209,30 @@ but cannot reliably stop a process from connecting to the socket.
 A machine that reaches the server through the tunnel gets what the server
 machine gets, except reviewing: your principles in each session, the
 session index and, in the Claude Code CLI, the plugin's status line and tools. Give each
-machine its own identity and a client credentials file holding only that
-identity:
+machine its own identity. The quickest way is an invite:
+
+```sh
+# On the server machine: the URL is the address the other machine reaches the server at
+herma identity add laptop --invite https://herma.example.ts.net
+# On the other machine: paste the invite line on standard input
+herma join
+```
+
+`identity add --invite URL` adds the identity and prints, as `invite`, one line
+starting with `herma-invite:` that holds the URL, the identity and its token. It
+refuses a reviewer and cannot be combined with `--client-file`. The invite
+works until you revoke the identity; it is not single-use, so send it
+privately. `herma join` takes the line as its argument or, without one, from
+standard input. It asks the server who the token belongs to and refuses an
+invite whose token the server does not know, or knows by another name or as a
+reviewer. It then writes the identity to the credentials file: a new private
+file (0600, in a 0700 folder) when there is none, otherwise an added entry; the
+same entry again changes nothing, and the same name with another token is
+refused. Last, it installs the session hook with the invite's URL and identity,
+replacing an existing herma hook, for each of Claude Code and Codex that has a
+home folder; a read-only identity gets no hook. `HERMA_TOKEN` must be unset.
+
+Or give the machine a client credentials file holding only that identity:
 
 ```sh
 # On the server machine
@@ -217,7 +248,7 @@ install the hook once and bind each repository from its root, naming the tunnel 
 
 ```sh
 herma --url https://herma.example.ts.net --identity laptop hook install --client claude
-herma --url https://herma.example.ts.net --identity laptop project bind --project PROJECT_ID
+herma --url https://herma.example.ts.net --identity laptop project bind
 ```
 
 The hook and the plugin record the installed binary's absolute path, and

@@ -87,7 +87,7 @@ Setup and server
   hook session-start [--client claude|codex]       Run as the session hook
   hook refresh [--seen STATE]                      Report principles changed since STATE
   serve [--db PATH] [--listen HOST:PORT]           Run the server
-  service start|stop|status                        Run the server in the background (macOS)
+  service start|restart|stop|status                Run the server in the background (macOS)
   backup status                                    Show automatic snapshot status
   restore SNAPSHOT|DIR [--db PATH]                 Restore a snapshot (server stopped)
 

@@ -160,6 +160,26 @@ func TestServiceStopUnloadsAndRemovesTheAgent(t *testing.T) {
 	}
 }
 
+func TestServiceRestartKeepsTheAgentAsItIs(t *testing.T) {
+	f := &fakeLaunchd{}
+	l := f.launchd(t, "/opt/herma/bin/herma")
+	cfg := serviceConfig(t, true)
+	result, err := runServiceJSON(t, l, cfg, "restart")
+	if err != nil || result["status"] != "restarted" {
+		t.Fatalf("restart: %v %v", result, err)
+	}
+	if want := [][]string{{"kickstart", "-k", "gui/501/local.herma"}}; !reflect.DeepEqual(f.calls, want) {
+		t.Fatalf("launchctl calls = %v, want %v", f.calls, want)
+	}
+	if _, err := os.Stat(l.plistPath()); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("restart wrote an agent: %v", err)
+	}
+	f.answer("kickstart", "Could not find service \"local.herma\" in domain for user gui: 501", errors.New("exit 113"))
+	if _, err := runServiceJSON(t, l, cfg, "restart"); err == nil || !strings.Contains(err.Error(), "herma service start") {
+		t.Fatalf("restart without a service: %v", err)
+	}
+}
+
 func TestServiceStatusReadsLaunchd(t *testing.T) {
 	f := &fakeLaunchd{}
 	l := f.launchd(t, "/opt/herma/bin/herma")

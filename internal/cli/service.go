@@ -61,11 +61,16 @@ func serviceCommand(cfg config, args []string, stdout, stderr io.Writer) error {
 
 func runService(l launchd, cfg config, args []string, stdout, stderr io.Writer) error {
 	if len(args) == 0 {
-		return errors.New("usage: herma service start [--backup-dir DIR] [--reviewer-credentials PATH] | herma service stop | herma service status")
+		return errors.New("usage: herma service start [--backup-dir DIR] [--reviewer-credentials PATH] | herma service restart | herma service stop | herma service status")
 	}
 	switch args[0] {
 	case "start":
 		return serviceStart(l, cfg, args[1:], stdout, stderr)
+	case "restart":
+		if err := noOptions("service restart", args[1:], stderr); err != nil {
+			return err
+		}
+		return serviceRestart(l, stdout)
 	case "stop":
 		if err := noOptions("service stop", args[1:], stderr); err != nil {
 			return err
@@ -145,6 +150,19 @@ func serviceStart(l launchd, cfg config, args []string, stdout, stderr io.Writer
 		return fmt.Errorf("launchctl bootstrap %s: %s", path, strings.TrimSpace(string(out)))
 	}
 	return output(stdout, map[string]any{"status": "started", "binary": binary, "plist": path, "log": log, "arguments": serveArgs[1:]})
+}
+
+// serviceRestart restarts the loaded agent with the options it was started
+// with, as after installing a new herma at the same path.
+func serviceRestart(l launchd, stdout io.Writer) error {
+	out, err := l.run("kickstart", "-k", l.target())
+	if err != nil {
+		if notLoaded(out) {
+			return errors.New("the herma service is not running; start it with herma service start")
+		}
+		return fmt.Errorf("launchctl kickstart %s: %s", l.target(), strings.TrimSpace(string(out)))
+	}
+	return output(stdout, map[string]any{"status": "restarted", "plist": l.plistPath()})
 }
 
 func serviceStop(l launchd, stdout io.Writer) error {
