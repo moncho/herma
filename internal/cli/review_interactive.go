@@ -43,6 +43,7 @@ func reviewInteractive(ctx context.Context, c *client.Client, stdin io.Reader, s
 		return err
 	}
 	names := projectNames(ctx, c)
+	writer := revisionWriters(ctx, c)
 	in := bufio.NewScanner(stdin)
 	// ask prompts until one of the allowed answers arrives, or any non-empty
 	// line when allowed is nil; ok is false once input ends.
@@ -64,7 +65,7 @@ func reviewInteractive(ctx context.Context, c *client.Client, stdin io.Reader, s
 	for i, item := range items {
 		var b strings.Builder
 		fmt.Fprintf(&b, "\n[%d/%d] %s\n", i+1, len(items), item.heading)
-		writeProposal(&b, item.record, names(item.record.ProjectID))
+		writeProposal(&b, item.record, names(item.record.ProjectID), writer(item.record))
 		if item.pending {
 			definition, _ := json.MarshalIndent(item.record.Fields["pending"], "  ", "  ")
 			b.WriteString("  pending definition:\n  " + safetext.Block(string(definition)) + "\n")

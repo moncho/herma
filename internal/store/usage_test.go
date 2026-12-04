@@ -179,6 +179,54 @@ func TestUsageProjectFilterKeepsGlobalRecords(t *testing.T) {
 	}
 }
 
+// A record is idle when nothing has touched it since the cutoff: no recall,
+// no fetch, and no write by the reviewer.
+func TestUsageIdleBeforeKeepsRecordsUntouchedSinceTheCutoff(t *testing.T) {
+	s := testStore(t)
+	ctx := context.Background()
+	never := accepted(t, s, "knowledge", "Never used", "body", "")
+	early := accepted(t, s, "knowledge", "Used early", "body", "")
+	late := accepted(t, s, "knowledge", "Used late", "body", "")
+	if err := s.CountFetched(ctx, early.ID); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(5 * time.Millisecond)
+	cutoff := time.Now().UTC()
+	time.Sleep(5 * time.Millisecond)
+	if err := s.CountRecalled(ctx, []string{late.ID}); err != nil {
+		t.Fatal(err)
+	}
+	fresh := accepted(t, s, "knowledge", "Accepted after the cutoff", "body", "")
+
+	byID, order, total := usageByID(t, s, UsageOptions{IdleBefore: cutoff})
+	if total != 2 || len(order) != 2 || order[0] != never.ID || order[1] != early.ID {
+		t.Fatalf("idle records %v (total %d), want %s then %s", order, total, never.ID, early.ID)
+	}
+	if _, ok := byID[late.ID]; ok {
+		t.Errorf("a record recalled after the cutoff is listed as idle")
+	}
+	if _, ok := byID[fresh.ID]; ok {
+		t.Errorf("a record accepted after the cutoff is listed as idle")
+	}
+}
+
+// Principles reach every session through the instruction files, and records
+// of unreviewed kinds are not the reviewer's to judge, so neither is idle.
+func TestUsageIdleBeforeLeavesOutPrinciplesAndUnreviewedKinds(t *testing.T) {
+	s := testStore(t)
+	fact := accepted(t, s, "knowledge", "Never used", "body", "")
+	accepted(t, s, "principle", "Prefer simple", "body", "")
+	acceptKind(t, s, "bookmark", bookmarkDefinition(), "")
+	createRecord(t, s, CreateInput{Kind: "bookmark", Title: "Write-ahead logging", Fields: map[string]any{"url": "https://sqlite.org/wal.html"}})
+	if _, _, total := usageByID(t, s, UsageOptions{}); total != 3 {
+		t.Fatalf("usage lists %d records, want all 3 without a cutoff", total)
+	}
+	_, order, total := usageByID(t, s, UsageOptions{IdleBefore: time.Now().UTC().Add(time.Hour)})
+	if total != 1 || len(order) != 1 || order[0] != fact.ID {
+		t.Fatalf("idle records %v (total %d), want only %s", order, total, fact.ID)
+	}
+}
+
 func TestUsageRejectsBadOptionsAndUnknownRecords(t *testing.T) {
 	s := testStore(t)
 	ctx := context.Background()

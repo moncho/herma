@@ -69,6 +69,13 @@ counts are most telling for knowledge, which agents see only when they ask.
 
 Counting starts when the server is upgraded to a version with this command, so
 compare a record's counts with its `ACCEPTED` day before judging it unused.
+`--idle-days N` (1-3650) keeps only the accepted records that were neither
+used nor changed in the last N days: no recall, no read by ID and no write since
+then. It leaves out principles, whose counts say little, and records of kinds
+that are not reviewed. `herma review` ends with this list for 30 days. A record
+untouched since before counting started looks idle from the day of the upgrade,
+whatever its use before.
+
 Without `--project`, usage lists the bound project's records and global ones, or
 every project when the checkout has no binding. `--limit` (default 100, at most
 200) caps the list and `--format json` prints the API response.

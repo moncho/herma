@@ -38,7 +38,8 @@ One identity often serves many sessions, and the model behind it can change
 from one session to the next. A client may say which session and model wrote:
 herma sends `HERMA_SESSION` and `HERMA_MODEL` as the `Herma-Session` and
 `Herma-Model` headers, and the server keeps them on the revision, where
-`herma history` and `herma watch` show them as `session` and `model`. The
+`herma history` and `herma watch` show them as `session` and `model`, and
+`herma review` prints them under each proposal for the version it shows. The
 Claude plugin sets both for every command a session runs, with the main loop's
 model at the latest prompt, so a subagent's write names its parent's model.
 Other clients send nothing unless the variables are set. The values are the
@@ -71,9 +72,20 @@ herma --identity owner reject RECORD_ID [RECORD_ID ...] [--reason TEXT]
 `herma review` prints each proposal for reading: its ID and version
 (`rec_…@3`), project (by name, or `global`), author and date, then the title,
 the full body and the sources, grouped under Principles, Knowledge, Kinds and
-Pending kind changes. A line counts what `--limit` left out, and the last line
+Pending kind changes. When the client that wrote the version shown
+[said which session and model it was](#who-wrote-a-change), a last line names
+them (`session: … · model: …`), so you can go back to the conversation the
+proposal came from. A line counts what `--limit` left out, and the last line
 is the `accept` command for the proposals shown, at the versions shown. Any
 identity can run it; `--format json` prints the raw lists instead.
+
+After the queue, review lists up to ten accepted records that were neither used
+nor changed in the last 30 days, least used first, in the columns of
+[`herma usage`](api.md#usage-counts), with a count of the rest. They are not
+proposals and nothing happens to them unless you reject one. `--idle-days N`
+(1-3650) changes the span and `--idle-days 0` leaves the list out; in JSON it is
+the `unused` key. Principles are never listed, and a server too old to answer
+leaves the list out. `review -i` does not show it.
 
 Record text is written by agents, so the text output of `review`, `get`,
 `list` and `context` shows control characters as escapes such as `\x1b` or `\n` instead of

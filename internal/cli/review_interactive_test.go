@@ -161,8 +161,8 @@ func TestInteractiveReviewWithEmptyQueue(t *testing.T) {
 
 func TestInteractiveReviewRefusesJSONAndOffset(t *testing.T) {
 	startServe(t)
-	for _, extra := range [][]string{{"--format", "json"}, {"--offset", "1"}} {
-		if _, err := runCLIWithInput(t, strings.NewReader(""), append([]string{"--identity", "owner", "review", "-i"}, extra...)...); err == nil || !strings.Contains(err.Error(), "review -i takes no --format or --offset") {
+	for _, extra := range [][]string{{"--format", "json"}, {"--offset", "1"}, {"--idle-days", "30"}} {
+		if _, err := runCLIWithInput(t, strings.NewReader(""), append([]string{"--identity", "owner", "review", "-i"}, extra...)...); err == nil || !strings.Contains(err.Error(), "review -i takes no --format, --offset or --idle-days") {
 			t.Fatalf("review -i %v: %v", extra, err)
 		}
 	}

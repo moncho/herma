@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/moncho/herma/internal/store"
 )
@@ -114,6 +115,29 @@ func TestUsageCountsMCPRecallAndGet(t *testing.T) {
 	}
 	if got := usageRequest(t, h, apiTestToken, "")[r.ID]; got.Recalled != 1 || got.Fetched != 1 {
 		t.Errorf("after MCP recall and get: %+v, want recalled 1 fetched 1", got)
+	}
+}
+
+// idle_days keeps accepted knowledge nothing has touched for that many days,
+// and leaves principles out whatever their age.
+func TestUsageIdleDaysListsRecordsUntouchedForThatLong(t *testing.T) {
+	h, s := roleTestHandler(t)
+	idle := acceptedKnowledge(t, s, "Never asked for", "body")
+	used := acceptedKnowledge(t, s, "Retry budget", "body")
+	createContextRecord(t, s, store.CreateInput{Kind: "principle", Title: "Prefer simple", Status: "accepted", Sources: []string{"https://example.com/review"}})
+	h.now = func() time.Time { return time.Now().Add(40 * 24 * time.Hour) }
+	if got := usageRequest(t, h, apiTestToken, "?idle_days=30"); len(got) != 2 || got[idle.ID].Title == "" || got[used.ID].Title == "" {
+		t.Fatalf("idle_days=30, forty days on: %+v, want both knowledge records", got)
+	}
+	if got := usageRequest(t, h, apiTestToken, "?idle_days=60"); len(got) != 0 {
+		t.Errorf("idle_days=60, forty days on: %+v, want none", got)
+	}
+	h.now = time.Now
+	if got := usageRequest(t, h, apiTestToken, "?idle_days=1"); len(got) != 0 {
+		t.Errorf("idle_days=1 today: %+v, want none", got)
+	}
+	for _, query := range []string{"?idle_days=0", "?idle_days=3651", "?idle_days=soon", "?idle_days="} {
+		assertAPIError(t, apiTestRequest(h, http.MethodGet, "/v1/usage"+query, "", "", "Bearer "+apiTestToken, ""), http.StatusBadRequest)
 	}
 }
 

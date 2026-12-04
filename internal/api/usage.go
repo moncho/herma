@@ -3,10 +3,14 @@ package api
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 
 	"github.com/moncho/herma/internal/store"
 )
+
+// maxIdleDays bounds idle_days to ten years.
+const maxIdleDays = 3650
 
 // counted reports whether a read by this author says an agent used a record.
 // The reviewer reads every record while judging it, so those reads would
@@ -41,7 +45,7 @@ func (h *Handler) countFetched(ctx context.Context, author store.Author, id stri
 
 func (h *Handler) usage(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	if err := validateQuery(q, "project_id", "limit"); err != nil {
+	if err := validateQuery(q, "project_id", "limit", "idle_days"); err != nil {
 		badRequest(w, err)
 		return
 	}
@@ -50,7 +54,16 @@ func (h *Handler) usage(w http.ResponseWriter, r *http.Request) {
 		badRequest(w, errors.New("limit must be an integer between 1 and 200"))
 		return
 	}
-	result, err := h.store.Usage(r.Context(), store.UsageOptions{ProjectID: q.Get("project_id"), Limit: limit})
+	options := store.UsageOptions{ProjectID: q.Get("project_id"), Limit: limit}
+	if q.Has("idle_days") {
+		days, err := queryInt(q, "idle_days", 0)
+		if err != nil || days < 1 || days > maxIdleDays {
+			badRequest(w, fmt.Errorf("idle_days must be an integer between 1 and %d", maxIdleDays))
+			return
+		}
+		options.IdleBefore = h.now().UTC().AddDate(0, 0, -days)
+	}
+	result, err := h.store.Usage(r.Context(), options)
 	if err != nil {
 		h.storeError(w, r, err)
 		return

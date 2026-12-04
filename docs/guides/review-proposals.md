@@ -35,6 +35,9 @@ Accept on the server: herma --identity owner accept rec_434ee471a032ee5b56d4c615
 
 Each proposal shows its ID and the version you are reading (`@1`), where it
 applies (`global` or a project), who proposed it, its text and its sources.
+A proposal written from the Claude Code plugin ends with a `session: … ·
+model: …` line: the session to go back to when you want to see the
+conversation it came from.
 
 ## 2. Accept what you want
 
@@ -78,6 +81,21 @@ herma --identity owner accept NEW_ID@VERSION --replaces OLD_ID
 ```
 
 The old record becomes `superseded` once the new one is accepted.
+
+## 5. Retire what nobody uses
+
+`herma review` ends with the accepted records no agent has asked for lately:
+
+```text
+Unused · accepted, and neither used nor changed in 30 days: 1
+RECALLED  FETCHED  LAST USED   ACCEPTED    ID                                    KIND       TITLE
+       0        0  never       2026-10-15  rec_8634111fdd75d3d94817dec81c9533de  knowledge  Snapshots are pruned by count
+Reject one that no longer applies: herma --identity owner reject ID --reason TEXT
+```
+
+An unused record is not a wrong one: it may cover something that has not come
+up. Read it, and reject it only if it no longer applies. `--idle-days N`
+changes the span and `--idle-days 0` hides the list.
 
 ## Check that it worked
 

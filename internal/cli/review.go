@@ -23,11 +23,15 @@ func review(ctx context.Context, cfg config, args []string, stdin io.Reader, std
 	offset := fs.Int("offset", 0, "number of records to skip per kind")
 	format := fs.String("format", "text", "text (readable) or json")
 	interactive := fs.Bool("i", false, "reviewer: decide on each proposal in turn")
+	idleDays := fs.Int("idle-days", 30, "also list accepted records neither used nor changed in this many days (0 hides them, at most 3650)")
 	if err := parse(fs, args); err != nil {
 		return err
 	}
-	if set := supplied(fs); *interactive && (set["format"] || set["offset"]) {
-		return errors.New("review -i takes no --format or --offset")
+	if set := supplied(fs); *interactive && (set["format"] || set["offset"] || set["idle-days"]) {
+		return errors.New("review -i takes no --format, --offset or --idle-days")
+	}
+	if *idleDays < 0 || *idleDays > 3650 {
+		return errors.New("review --idle-days must be 0–3650")
 	}
 	if *format != "text" && *format != "json" {
 		return errors.New("review --format must be text or json")
@@ -66,10 +70,38 @@ func review(ctx context.Context, cfg config, args []string, stdin io.Reader, std
 		return err
 	}
 	queue["pending_kind_changes"] = data
+	unused := unusedRecords(ctx, c, *idleDays)
+	if unused != nil {
+		if queue["unused"], err = json.Marshal(unused); err != nil {
+			return err
+		}
+	}
 	if *format == "json" {
 		return output(stdout, queue)
 	}
-	return reviewText(ctx, c, stdout, queue, pending, *offset)
+	return reviewText(ctx, c, stdout, queue, pending, *offset, unused, *idleDays)
+}
+
+// unusedShown caps the unused records review prints; herma usage lists the rest.
+const unusedShown = 10
+
+// unusedRecords lists the accepted records that went days days without a use
+// or a change, least used first. They are a prompt, not part of the queue, so
+// it returns nil when days is 0 or the server cannot say, as one from before
+// idle_days cannot, and review goes on without them.
+func unusedRecords(ctx context.Context, c *client.Client, days int) *store.UsageResult {
+	if days == 0 {
+		return nil
+	}
+	data, err := c.Do(ctx, http.MethodGet, "/v1/usage", url.Values{"idle_days": {strconv.Itoa(days)}, "limit": {strconv.Itoa(unusedShown)}}, nil, "")
+	if err != nil {
+		return nil
+	}
+	var result store.UsageResult
+	if json.Unmarshal(data, &result) != nil {
+		return nil
+	}
+	return &result
 }
 
 // pendingKindChanges lists accepted and retired kinds whose definition change

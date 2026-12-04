@@ -54,12 +54,14 @@ type Handler struct {
 	stopOnce sync.Once
 	// errors receives the causes of internal errors (see SetErrorLog).
 	errors *log.Logger
+	// now is the clock idle_days counts back from; tests move it.
+	now func() time.Time
 }
 
 // NewHandler copies the configured identities. An invalid set fails closed:
 // every bearer token is refused until SetIdentities receives a valid set.
 func NewHandler(s *store.Store, identities []Identity) *Handler {
-	h := &Handler{store: s, stop: make(chan struct{}), errors: log.New(io.Discard, "", 0)}
+	h := &Handler{store: s, stop: make(chan struct{}), errors: log.New(io.Discard, "", 0), now: time.Now}
 	if err := h.SetIdentities(identities); err != nil {
 		h.identities.Store(&[]identity{})
 	}

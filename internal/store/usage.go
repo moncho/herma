@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -26,6 +27,11 @@ type Usage struct {
 type UsageOptions struct {
 	ProjectID string // empty lists every project; otherwise that project and global records
 	Limit     int    // default 100, 1–200
+	// IdleBefore, when set, keeps only the accepted records of reviewed
+	// kinds that nothing has touched since then: no recall, no fetch and no
+	// write. Principles are left out, since they reach every session without
+	// being asked for, and so are kinds no reviewer judges.
+	IdleBefore time.Time
 }
 
 type UsageResult struct {
@@ -79,6 +85,10 @@ func (s *Store) Usage(ctx context.Context, o UsageOptions) (UsageResult, error) 
 	if err != nil {
 		return UsageResult{}, err
 	}
+	if !o.IdleBefore.IsZero() {
+		reviewed = slices.DeleteFunc(reviewed, func(name string) bool { return name == "principle" })
+		open = nil
+	}
 	placeholders := func(n int) string { return strings.TrimSuffix(strings.Repeat("?,", n), ",") }
 	where := "r.kind IN (" + placeholders(len(reviewed)) + ") AND r.status = 'accepted'"
 	if len(open) > 0 {
@@ -96,8 +106,12 @@ func (s *Store) Usage(ctx context.Context, o UsageOptions) (UsageResult, error) 
 		where += " AND (r.project_id = ? OR r.project_id IS NULL)"
 		args = append(args, o.ProjectID)
 	}
+	if !o.IdleBefore.IsZero() {
+		where += " AND COALESCE(u.last_used_ns, r.updated_ns) < ?"
+		args = append(args, o.IdleBefore.UnixNano())
+	}
 	result := UsageResult{Items: []Usage{}}
-	if err := s.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM records r WHERE "+where, args...).Scan(&result.Total); err != nil {
+	if err := s.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM records r LEFT JOIN usage u ON u.record_id = r.id WHERE "+where, args...).Scan(&result.Total); err != nil {
 		return UsageResult{}, err
 	}
 	rows, err := s.db.QueryContext(ctx, `SELECT r.data, COALESCE(u.recalled, 0), COALESCE(u.fetched, 0), u.last_used_ns

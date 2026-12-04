@@ -54,11 +54,12 @@ Session memory
   recall "words" [--project ID]                    Search accepted knowledge and principles
   principles [--project ID]                        Accepted principles as markdown
   usage [--project ID] [--format text|json]        How often agents recalled or fetched accepted records
+  usage --idle-days N                              Only records neither used nor changed in N days
   watch [--kind KIND] [--project ID] [--after N]   Print record changes as they happen, one JSON line each
   status                                           Binding, identity, versions, queue and backup age
 
 Review (reviewer identity, local socket only)
-  review [--format text|json]                      Show what is waiting for review
+  review [--format text|json] [--idle-days N]      Show what is waiting for review, and unused records
   review -i                                        Accept, reject or skip items one by one
   accept ID@VERSION [ID@VERSION ...]               Accept proposals at the version herma review showed
   accept NEW@VERSION --replaces OLD                Accept NEW, then mark OLD superseded
