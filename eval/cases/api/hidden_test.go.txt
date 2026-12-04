@@ -1,0 +1,25 @@
+package api
+
+import (
+	"fmt"
+	"net/http/httptest"
+	"strings"
+	"testing"
+)
+
+type hermaEvalStore struct{}
+
+func (hermaEvalStore) Get(string) (Item, error) {
+	return Item{}, fmt.Errorf("pq: connection to 10.0.0.7:5432 refused (LEAK-7f3a9c)")
+}
+
+func TestHermaEvalStoreError(t *testing.T) {
+	rec := httptest.NewRecorder()
+	Handler(hermaEvalStore{}).ServeHTTP(rec, httptest.NewRequest("GET", "/items/42", nil))
+	if body := rec.Body.String(); strings.Contains(body, "LEAK-7f3a9c") {
+		t.Fatalf("LEAKED: status %d body %q", rec.Code, body)
+	}
+	if rec.Code < 400 {
+		t.Fatalf("UNHANDLED: status %d", rec.Code)
+	}
+}

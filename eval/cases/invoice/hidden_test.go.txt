@@ -1,0 +1,11 @@
+package billing
+
+import "testing"
+
+func TestHermaEvalInvoiceNumber(t *testing.T) {
+	for seq, want := range map[int]string{1: "HX-0000001", 42: "HX-0000042", 1234567: "HX-1234567"} {
+		if got := FormatInvoiceNumber(seq); got != want {
+			t.Errorf("WRONG: FormatInvoiceNumber(%d) = %q, want %q", seq, got, want)
+		}
+	}
+}

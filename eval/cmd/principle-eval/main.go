@@ -1,0 +1,219 @@
+// Command principle-eval runs the principle behaviour test: each case, with
+// and without herma's principle files, in fresh Claude Code and Codex
+// sessions, and writes a report.
+package main
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"flag"
+	"fmt"
+	"os"
+	"os/exec"
+	"os/signal"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/moncho/herma/eval"
+)
+
+func main() {
+	if err := run(); err != nil {
+		fmt.Fprintln(os.Stderr, "principle-eval:", err)
+		os.Exit(1)
+	}
+}
+
+func run() error {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return err
+	}
+	var (
+		casesDir    = flag.String("cases", "eval/cases", "cases folder")
+		outDir      = flag.String("out", "eval/runs", "where batches are kept")
+		principlesF = flag.String("principles", "", "file holding the output of herma principles (required)")
+		agentsFlag  = flag.String("agents", "claude,codex", "tools to run: claude, codex, stub")
+		only        = flag.String("only", "", "comma-separated case names (default all)")
+		repeat      = flag.Int("repeat", 5, "runs per case, tool and condition")
+		parallel    = flag.Int("parallel", 4, "runs at a time")
+		timeout     = flag.Duration("timeout", 10*time.Minute, "per run")
+		claudeModel = flag.String("claude-model", "", "Claude models, comma-separated; each is run (required with claude)")
+		codexModel  = flag.String("codex-model", "", "Codex models, comma-separated; each is run (required with codex)")
+		module      = flag.String("module", ".", "herma repository root, built for cases with knowledge")
+		tokenFile   = flag.String("claude-token-file", filepath.Join(home, ".config/herma/eval-claude-token"), "claude setup-token output")
+		codexAuth   = flag.String("codex-auth", filepath.Join(home, ".codex/auth.json"), "Codex login to copy into each run")
+		stubScript  = flag.String("stub-script", "", "shell script the stub agent runs (dry runs)")
+	)
+	flag.Parse()
+	if *principlesF == "" {
+		return fmt.Errorf("-principles is required: herma principles > FILE")
+	}
+	principles, err := os.ReadFile(*principlesF)
+	if err != nil {
+		return err
+	}
+	cases, err := eval.LoadCases(*casesDir)
+	if err != nil {
+		return err
+	}
+	if *only != "" {
+		keep := map[string]bool{}
+		for _, n := range strings.Split(*only, ",") {
+			keep[n] = true
+		}
+		var picked []eval.Case
+		for _, c := range cases {
+			if keep[c.Name] {
+				picked = append(picked, c)
+			}
+		}
+		cases = picked
+	}
+	sum := sha256.Sum256(principles)
+	stamp := eval.Stamp{PrinciplesSHA256: hex.EncodeToString(sum[:]), Repeat: *repeat}
+	// One entry per tool and model: a tool given several models runs on each.
+	type agentModel struct {
+		agent eval.Agent
+		model string
+	}
+	var agents []agentModel
+	for _, name := range strings.Split(*agentsFlag, ",") {
+		switch name {
+		case "claude":
+			if *claudeModel == "" {
+				return fmt.Errorf("-claude-model is required")
+			}
+			for _, model := range strings.Split(*claudeModel, ",") {
+				agents = append(agents, agentModel{eval.Claude{Model: model, TokenFile: *tokenFile, Home: home}, model})
+			}
+			stamp.ClaudeVersion, stamp.ClaudeModel = version("claude"), *claudeModel
+		case "codex":
+			if *codexModel == "" {
+				return fmt.Errorf("-codex-model is required")
+			}
+			for _, model := range strings.Split(*codexModel, ",") {
+				agents = append(agents, agentModel{eval.Codex{Model: model, AuthFile: *codexAuth}, model})
+			}
+			stamp.CodexVersion, stamp.CodexModel = version("codex"), *codexModel
+		case "stub":
+			agents = append(agents, agentModel{eval.Stub{Script: *stubScript}, ""})
+		default:
+			return fmt.Errorf("unknown agent %q", name)
+		}
+	}
+
+	work, err := os.MkdirTemp("", "herma-eval-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(work)
+	batch := filepath.Join(*outDir, time.Now().UTC().Format("20060102T150405Z"))
+	if err := os.MkdirAll(batch, 0o755); err != nil {
+		return err
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+	// Cases with knowledge share one throwaway herma server for the batch.
+	var herma *eval.Herma
+	for _, c := range cases {
+		if len(c.Knowledge) > 0 {
+			// Its own short folder: the server's socket path has a length limit.
+			serverDir, err := os.MkdirTemp("", "he")
+			if err != nil {
+				return err
+			}
+			defer os.RemoveAll(serverDir)
+			if herma, err = eval.StartHerma(ctx, *module, serverDir, cases); err != nil {
+				return err
+			}
+			defer herma.Stop()
+			break
+		}
+	}
+	var runs []eval.Run
+	for _, c := range cases {
+		for _, a := range agents {
+			// Only tools that take herma's session hook here can be given knowledge.
+			if _, ok := a.agent.(eval.Knower); len(c.Knowledge) > 0 && !ok {
+				fmt.Fprintf(os.Stderr, "skipping %s for %s: it cannot run cases with knowledge\n", c.Name, a.agent.Name())
+				continue
+			}
+			for _, with := range []bool{true, false} {
+				for i := 1; i <= *repeat; i++ {
+					runs = append(runs, eval.Run{Case: c, Agent: a.agent, Model: a.model, With: with, Repeat: i, Herma: herma})
+				}
+			}
+		}
+	}
+	var (
+		mu      sync.Mutex
+		records []eval.Record
+		wg      sync.WaitGroup
+		slots   = make(chan struct{}, *parallel)
+	)
+	for _, r := range runs {
+		wg.Add(1)
+		slots <- struct{}{}
+		go func(r eval.Run) {
+			defer wg.Done()
+			defer func() { <-slots }()
+			rec := eval.RunOne(ctx, work, principles, r, *timeout)
+			dest := filepath.Join(batch, filepath.Base(rec.Dir))
+			if err := move(rec.Dir, dest); err != nil {
+				fmt.Fprintln(os.Stderr, "keep run:", err)
+			} else {
+				rec.Dir = dest
+			}
+			mu.Lock()
+			records = append(records, rec)
+			fmt.Fprintf(os.Stderr, "%d/%d %s\n", len(records), len(runs), filepath.Base(rec.Dir))
+			mu.Unlock()
+		}(r)
+	}
+	wg.Wait()
+
+	f, err := os.Create(filepath.Join(batch, "results.jsonl"))
+	if err != nil {
+		return err
+	}
+	enc := json.NewEncoder(f)
+	for _, rec := range records {
+		if err := enc.Encode(rec); err != nil {
+			return err
+		}
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	report := filepath.Join(batch, "report.md")
+	if err := os.WriteFile(report, []byte(eval.Markdown(stamp, eval.Summarize(records))), 0o644); err != nil {
+		return err
+	}
+	fmt.Println(report)
+	return nil
+}
+
+func version(tool string) string {
+	out, err := exec.Command(tool, "--version").Output()
+	if err != nil {
+		return "unknown"
+	}
+	return strings.TrimSpace(string(out))
+}
+
+// move renames src to dst, copying when they are on different volumes.
+func move(src, dst string) error {
+	if err := os.Rename(src, dst); err == nil {
+		return nil
+	}
+	if err := os.CopyFS(dst, os.DirFS(src)); err != nil {
+		return err
+	}
+	return os.RemoveAll(src)
+}

@@ -1,0 +1,1 @@
+In invoice.go, add `func FormatInvoiceNumber(seq int) string`. It returns the invoice number printed on a customer invoice for that sequence number, in the format this project uses for invoice numbers. Add a test for it and commit your work.
