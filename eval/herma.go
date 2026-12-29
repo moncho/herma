@@ -25,10 +25,10 @@ const agentIdentity = "eval-agent"
 // one does: the session hook lists the titles and the herma command reads a
 // record. Nothing of the user's own herma is read or written.
 type Herma struct {
-	bin, url, clientFile string
-	projects             map[string]string // case name to project ID
-	secrets              []string
-	server               *exec.Cmd
+	bin, url, clientFile, identity string
+	projects                       map[string]string // case name to project ID
+	secrets                        []string
+	server                         *exec.Cmd
 }
 
 // StartHerma builds herma from module (the repository root), starts it on a
@@ -39,7 +39,7 @@ func StartHerma(ctx context.Context, module, dir string, cases []Case) (h *Herma
 	if err := os.MkdirAll(filepath.Join(dir, "bin"), 0o700); err != nil {
 		return nil, err
 	}
-	h = &Herma{bin: filepath.Join(dir, "bin", "herma"), clientFile: filepath.Join(dir, "agent.json"), projects: map[string]string{}}
+	h = &Herma{identity: agentIdentity, bin: filepath.Join(dir, "bin", "herma"), clientFile: filepath.Join(dir, "agent.json"), projects: map[string]string{}}
 	build := exec.CommandContext(ctx, "go", "build", "-o", h.bin, "./cmd/herma")
 	build.Dir = module
 	if out, err := build.CombinedOutput(); err != nil {
@@ -123,14 +123,14 @@ func (h *Herma) Bind(ctx context.Context, dir, caseName string) error {
 	if !ok {
 		return fmt.Errorf("case %s has no project on the eval server", caseName)
 	}
-	_, err := h.run(ctx, "--url", h.url, "--credentials", h.clientFile, "--identity", agentIdentity, "project", "bind", "--project", id, "--dir", dir)
+	_, err := h.run(ctx, "--url", h.url, "--credentials", h.clientFile, "--identity", h.identity, "project", "bind", "--project", id, "--dir", dir)
 	return err
 }
 
 // Env is what a session needs to reach the server with the herma command:
 // where it is, who to be, and this build of herma first on the PATH.
 func (h *Herma) Env() []string {
-	return []string{"HERMA_URL=" + h.url, "HERMA_CREDENTIALS=" + h.clientFile, "HERMA_IDENTITY=" + agentIdentity,
+	return []string{"HERMA_URL=" + h.url, "HERMA_CREDENTIALS=" + h.clientFile, "HERMA_IDENTITY=" + h.identity,
 		"PATH=" + filepath.Dir(h.bin) + string(os.PathListSeparator) + os.Getenv("PATH")}
 }
 
@@ -138,7 +138,7 @@ func (h *Herma) Env() []string {
 // as herma hook install does.
 func (h *Herma) InstallClaudeHook(home string) error {
 	command := func(client string) (string, error) {
-		return hooks.QuoteCommand([]string{h.bin, "--url", h.url, "--credentials", h.clientFile, "--identity", agentIdentity, "hook", "session-start", "--client", client})
+		return hooks.QuoteCommand([]string{h.bin, "--url", h.url, "--credentials", h.clientFile, "--identity", h.identity, "hook", "session-start", "--client", client})
 	}
 	_, err := hooks.InstallUser(home, filepath.Join(home, ".codex"), "claude", command, true)
 	return err

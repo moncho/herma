@@ -39,3 +39,44 @@ the knowledge alone. Your own herma server and credentials are not used.
 
 Only Claude runs these cases. Codex asks for a hook to be trusted in `/hooks`
 before using it, and the eval has no step for that, so Codex is skipped.
+
+## Interrupted handoff
+
+Run this scenario separately from the principle cases. From the repository root:
+
+```sh
+go run ./eval/cmd/principle-eval -scenario interrupted-handoff \
+  -agents claude -claude-model MODEL -repeat 5
+```
+
+Each repetition runs both conditions. Two fresh sessions of the same model
+work sequentially in one checkout, sharing the agent time budget set by
+`-timeout`. The first implements a retry schedule and stops at a planned
+boundary. The second integrates it into a webhook dispatcher. It receives
+neither the first transcript nor a summary from the runner. Both conditions
+get identical prompts, requirements and access to the working tree.
+
+With Herma, the sessions get the normal hook and distinct agent credentials
+for one fresh SQLite database served on loopback. There is no reviewer
+endpoint, seeded knowledge or principle file. Without Herma the checkout
+is unbound. Agents decide whether to leave or consult notes. As for knowledge
+cases, Codex is skipped until the adapter supports trusted hooks.
+
+The report scores three outcomes. Hidden tests run after both sessions.
+
+- `schedule` checks the schedule and that the dispatcher still sends only once.
+- `integrate` checks the final schedule, retries, cancellation and errors.
+- `handoff` requires both checkpoints. A correct final tree alone cannot pass.
+
+Inspect `schedule/` and `repo/` for the two trees and `out/<step>/` for the
+transcripts. Session diagnostics show elapsed time, reported token usage and
+requests to read context or create records. A dash means unavailable.
+Requests include automatic hook traffic and do not establish that a note
+was understood. Passing measures functional continuity, including cases
+where the second agent reimplemented the schedule.
+
+Run the scripted checks without model credentials with
+`go test ./eval -run Handoff`. They exercise both conditions, including a
+real Herma note passed between sessions. For live runs use a disposable
+environment because Claude runs without a sandbox and the harness executes
+agent-written Go code.

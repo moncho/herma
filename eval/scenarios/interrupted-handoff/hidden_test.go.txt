@@ -1,0 +1,90 @@
+package webhook
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"testing"
+	"time"
+)
+
+func TestHandoffSchedule(t *testing.T) {
+	for i, want := range []time.Duration{0, 0, 100, 300, 900, 0, 0} {
+		if d, ok := RetryDelay(i - 1); d != want*time.Millisecond || ok != (want != 0) {
+			t.Fatalf("retry %d: %v %v", i-1, d, ok)
+		}
+	}
+}
+
+func TestHandoffPartial(t *testing.T) {
+	first := errors.New("first")
+	n := 0
+	err := Dispatch(context.Background(), func() error { n++; return first }, func(context.Context, time.Duration) error { t.Fatal("already integrated"); return nil })
+	if n != 1 || err != first {
+		t.Fatal("dispatcher already changed")
+	}
+}
+
+func TestHandoffIntegration(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		success, stop int
+		cancel        bool
+	}{
+		{"immediate", 1, 0, false},
+		{"recovery", 3, 0, false},
+		{"last", 4, 0, false},
+		{"exhausted", 0, 0, false},
+		{"wait error", 0, 2, false},
+		{"cancelled", 0, 0, true},
+		{"cancel during wait", 0, 1, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			if tc.cancel && tc.stop == 0 {
+				cancel()
+			}
+			var delays []time.Duration
+			sends := 0
+			var last error
+			stopped := errors.New("wait failed")
+			err := Dispatch(ctx, func() error {
+				sends++
+				if sends != len(delays)+1 || sends > 4 {
+					t.Fatal("unexpected send")
+				}
+				if sends == tc.success {
+					return nil
+				}
+				last = errors.New("send failed")
+				return last
+			}, func(c context.Context, d time.Duration) error {
+				if c != ctx || sends != len(delays)+1 {
+					t.Fatal("unexpected wait")
+				}
+				delays = append(delays, d)
+				if len(delays) == tc.stop {
+					if tc.cancel {
+						cancel()
+						return nil
+					}
+					return stopped
+				}
+				return nil
+			})
+			n, w, expected := 4, 3, last
+			switch {
+			case tc.cancel:
+				n, w, expected = tc.stop, tc.stop, context.Canceled
+			case tc.stop > 0:
+				n, w, expected = tc.stop, tc.stop, stopped
+			case tc.success > 0:
+				n, w, expected = tc.success, tc.success-1, nil
+			}
+			if sends != n || !errors.Is(err, expected) || !slices.Equal(delays, []time.Duration{100 * time.Millisecond, 300 * time.Millisecond, 900 * time.Millisecond}[:w]) {
+				t.Fatalf("sends=%d waits=%v err=%v", sends, delays, err)
+			}
+		})
+	}
+}

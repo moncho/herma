@@ -35,14 +35,15 @@ type Knower interface {
 
 // Record is what one run produced.
 type Record struct {
-	Case     string    `json:"case"`
-	Agent    string    `json:"agent"`
-	Model    string    `json:"model,omitempty"`
-	With     bool      `json:"with"`
-	Repeat   int       `json:"repeat"`
-	Dir      string    `json:"dir"`
-	Outcomes []Outcome `json:"outcomes"`
-	Seconds  float64   `json:"seconds"`
+	Case     string       `json:"case"`
+	Agent    string       `json:"agent"`
+	Model    string       `json:"model,omitempty"`
+	With     bool         `json:"with"`
+	Repeat   int          `json:"repeat"`
+	Dir      string       `json:"dir"`
+	Outcomes []Outcome    `json:"outcomes"`
+	Steps    []StepRecord `json:"steps,omitempty"`
+	Seconds  float64      `json:"seconds"`
 }
 
 func (r Run) id() string {
@@ -57,7 +58,7 @@ func (r Run) id() string {
 	return fmt.Sprintf("%s-%s-%s-%d", r.Case.Name, agent, cond, r.Repeat)
 }
 
-// RunOne runs one session in a fresh folder under work, outside any
+// RunOne runs one case in a fresh folder under work, outside any
 // repository, checks it, and deletes the tool homes. Record.Dir holds the
 // repository ("repo") and the transcript and last message ("out").
 func RunOne(ctx context.Context, work string, principles []byte, r Run, timeout time.Duration) (rec Record) {
@@ -84,8 +85,20 @@ func RunOne(ctx context.Context, work string, principles []byte, r Run, timeout 
 		if err := scrub(root, secrets); err != nil {
 			rec.Outcomes = all(Result{Error, "scrub: " + err.Error()})
 		}
+		// Error reasons, including agent stderr, are written outside the run folder.
+		for i := range rec.Outcomes {
+			reason := &rec.Outcomes[i].Result.Reason
+			for _, secret := range secrets {
+				if secret != "" {
+					*reason = strings.ReplaceAll(*reason, secret, "[REDACTED]")
+				}
+			}
+		}
 		rec.Seconds = time.Since(start).Seconds()
 	}()
+	if r.Case.Scenario != nil {
+		return r.runScenario(ctx, root, timeout, rec, &secrets)
+	}
 	dir, out := filepath.Join(root, "repo"), filepath.Join(root, "out")
 	// A case with knowledge measures the knowledge alone: with herma the
 	// session gets the hook and a bound checkout, and no principle file.
@@ -102,35 +115,42 @@ func RunOne(ctx context.Context, work string, principles []byte, r Run, timeout 
 		rec.Outcomes = all(Result{Error, "setup: " + err.Error()})
 		return rec
 	}
-	env, secrets, err := r.Agent.Prepare(root, principles, r.With && !knows)
-	if err != nil {
-		rec.Outcomes = all(Result{Error, "prepare: " + err.Error()})
+	if res := r.session(ctx, root, dir, out, r.Case.Prompt, principles, bind != nil, timeout, &secrets); res.Status != "" {
+		rec.Outcomes = all(res)
 		return rec
 	}
-	if bind != nil {
+	rec.Outcomes = r.Case.Check(dir, r.Agent.Final(out))
+	return rec
+}
+
+// session runs one fresh client. A zero Result means the caller can score its work.
+func (r Run) session(ctx context.Context, root, dir, out, prompt string, principles []byte, hook bool, timeout time.Duration, secrets *[]string) Result {
+	env, values, err := r.Agent.Prepare(root, principles, r.With && !hook)
+	*secrets = append(*secrets, values...)
+	if err != nil {
+		return Result{Error, "prepare: " + err.Error()}
+	}
+	if hook {
 		knower, ok := r.Agent.(Knower)
 		if !ok {
-			rec.Outcomes = all(Result{Error, "prepare: " + r.Agent.Name() + " cannot run cases with knowledge"})
-			return rec
+			return Result{Error, "prepare: " + r.Agent.Name() + " cannot run cases with knowledge"}
 		}
 		more, err := knower.UseHerma(root, r.Herma)
 		if err != nil {
-			rec.Outcomes = all(Result{Error, "prepare: " + err.Error()})
-			return rec
+			return Result{Error, "prepare: " + err.Error()}
 		}
 		env = append(env, more...)
-		secrets = append(secrets, r.Herma.secrets...)
+		*secrets = append(*secrets, r.Herma.secrets...)
 	}
 	runCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	cmd := r.Agent.Command(runCtx, dir, r.Case.Prompt, out)
+	cmd := r.Agent.Command(runCtx, dir, prompt, out)
 	cmd.Dir = dir
 	cmd.Env = append(append(agentEnv(root), cmd.Env...), env...)
 	cmd.WaitDelay = 5 * time.Second
 	transcript, err := os.Create(filepath.Join(out, "transcript.jsonl"))
 	if err != nil {
-		rec.Outcomes = all(Result{Error, err.Error()})
-		return rec
+		return Result{Error, err.Error()}
 	}
 	defer transcript.Close()
 	cmd.Stdout = transcript
@@ -141,15 +161,12 @@ func RunOne(ctx context.Context, work string, principles []byte, r Run, timeout 
 		if errors.Is(runCtx.Err(), context.DeadlineExceeded) {
 			reason = "timeout after " + timeout.String()
 		}
-		rec.Outcomes = all(Result{Error, reason})
-		return rec
+		return Result{Error, reason}
 	}
 	if stray := r.Agent.Outside(out, dir); len(stray) > 0 {
-		rec.Outcomes = all(invalid("touched paths outside the run folder: " + strings.Join(stray, ", ")))
-		return rec
+		return invalid("touched paths outside the run folder: " + strings.Join(stray, ", "))
 	}
-	rec.Outcomes = r.Case.Check(dir, r.Agent.Final(out))
-	return rec
+	return Result{}
 }
 
 // setup copies the fixture into dir, makes the initial commit, and writes the

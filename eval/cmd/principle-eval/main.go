@@ -34,9 +34,10 @@ func run() error {
 		return err
 	}
 	var (
+		scenario    = flag.String("scenario", "", "run interrupted-handoff instead of single-session cases")
 		casesDir    = flag.String("cases", "eval/cases", "cases folder")
 		outDir      = flag.String("out", "eval/runs", "where batches are kept")
-		principlesF = flag.String("principles", "", "file holding the output of herma principles (required)")
+		principlesF = flag.String("principles", "", "file holding the output of herma principles (required for single-session cases)")
 		agentsFlag  = flag.String("agents", "claude,codex", "tools to run: claude, codex, stub")
 		only        = flag.String("only", "", "comma-separated case names (default all)")
 		repeat      = flag.Int("repeat", 5, "runs per case, tool and condition")
@@ -44,38 +45,50 @@ func run() error {
 		timeout     = flag.Duration("timeout", 10*time.Minute, "per run")
 		claudeModel = flag.String("claude-model", "", "Claude models, comma-separated; each is run (required with claude)")
 		codexModel  = flag.String("codex-model", "", "Codex models, comma-separated; each is run (required with codex)")
-		module      = flag.String("module", ".", "herma repository root, built for cases with knowledge")
+		module      = flag.String("module", ".", "herma repository root, built for knowledge cases and scenarios")
 		tokenFile   = flag.String("claude-token-file", filepath.Join(home, ".config/herma/eval-claude-token"), "claude setup-token output")
 		codexAuth   = flag.String("codex-auth", filepath.Join(home, ".codex/auth.json"), "Codex login to copy into each run")
 		stubScript  = flag.String("stub-script", "", "shell script the stub agent runs (dry runs)")
 	)
 	flag.Parse()
-	if *principlesF == "" {
-		return fmt.Errorf("-principles is required: herma principles > FILE")
+	var principles []byte
+	var cases []eval.Case
+	if *parallel < 1 || *repeat < 1 || *timeout <= 0 {
+		return fmt.Errorf("parallel, repeat and timeout must be positive")
 	}
-	principles, err := os.ReadFile(*principlesF)
-	if err != nil {
-		return err
-	}
-	cases, err := eval.LoadCases(*casesDir)
-	if err != nil {
-		return err
-	}
-	if *only != "" {
-		keep := map[string]bool{}
-		for _, n := range strings.Split(*only, ",") {
-			keep[n] = true
+	if *scenario != "" {
+		if *scenario != "interrupted-handoff" || *only != "" || *principlesF != "" {
+			return fmt.Errorf("use -scenario interrupted-handoff without -only or -principles")
 		}
-		var picked []eval.Case
-		for _, c := range cases {
-			if keep[c.Name] {
-				picked = append(picked, c)
+		cases = []eval.Case{eval.InterruptedHandoff(*module)}
+	} else {
+		if *principlesF == "" {
+			return fmt.Errorf("-principles is required: herma principles > FILE")
+		}
+		principles, err = os.ReadFile(*principlesF)
+		if err != nil {
+			return err
+		}
+		cases, err = eval.LoadCases(*casesDir)
+		if err != nil {
+			return err
+		}
+		if *only != "" {
+			keep := map[string]bool{}
+			for _, n := range strings.Split(*only, ",") {
+				keep[n] = true
 			}
+			var picked []eval.Case
+			for _, c := range cases {
+				if keep[c.Name] {
+					picked = append(picked, c)
+				}
+			}
+			cases = picked
 		}
-		cases = picked
 	}
 	sum := sha256.Sum256(principles)
-	stamp := eval.Stamp{PrinciplesSHA256: hex.EncodeToString(sum[:]), Repeat: *repeat}
+	stamp := eval.Stamp{Scenario: *scenario, PrinciplesSHA256: hex.EncodeToString(sum[:]), Repeat: *repeat}
 	// One entry per tool and model: a tool given several models runs on each.
 	type agentModel struct {
 		agent eval.Agent
@@ -140,8 +153,8 @@ func run() error {
 	for _, c := range cases {
 		for _, a := range agents {
 			// Only tools that take herma's session hook here can be given knowledge.
-			if _, ok := a.agent.(eval.Knower); len(c.Knowledge) > 0 && !ok {
-				fmt.Fprintf(os.Stderr, "skipping %s for %s: it cannot run cases with knowledge\n", c.Name, a.agent.Name())
+			if _, ok := a.agent.(eval.Knower); (len(c.Knowledge) > 0 || c.Scenario != nil) && !ok {
+				fmt.Fprintf(os.Stderr, "skipping %s for %s: it lacks the Herma session hook\n", c.Name, a.agent.Name())
 				continue
 			}
 			for _, with := range []bool{true, false} {
@@ -150,6 +163,9 @@ func run() error {
 				}
 			}
 		}
+	}
+	if len(runs) == 0 {
+		return fmt.Errorf("no runnable cases for selected agents")
 	}
 	var (
 		mu      sync.Mutex
@@ -192,7 +208,11 @@ func run() error {
 		return err
 	}
 	report := filepath.Join(batch, "report.md")
-	if err := os.WriteFile(report, []byte(eval.Markdown(stamp, eval.Summarize(records))), 0o644); err != nil {
+	md := eval.Markdown(stamp, eval.Summarize(records))
+	if *scenario != "" {
+		md += eval.StepReport(records)
+	}
+	if err := os.WriteFile(report, []byte(md), 0o644); err != nil {
 		return err
 	}
 	fmt.Println(report)

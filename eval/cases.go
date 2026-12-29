@@ -15,6 +15,7 @@ import (
 // herma holds for the case's project; a case with some is run with that
 // knowledge, reached through the session hook, in place of the principle file.
 type Case struct {
+	Scenario   *Scenario
 	Name       string
 	Prompt     string
 	Principles []string
