@@ -17,6 +17,7 @@ import (
 )
 
 type scenarioServer struct {
+	db      *store.Store
 	clients []*Herma
 	close   func()
 	mu      sync.Mutex
@@ -60,6 +61,7 @@ func startScenarioServer(ctx context.Context, tmp, module string, c Case) (*scen
 	if err != nil {
 		return nil, err
 	}
+	s.db = db
 	handler := api.NewHandler(db, ids)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		s.mu.Lock()

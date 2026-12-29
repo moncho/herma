@@ -34,7 +34,7 @@ func run() error {
 		return err
 	}
 	var (
-		scenario    = flag.String("scenario", "", "run interrupted-handoff instead of single-session cases")
+		scenario    = flag.String("scenario", "", "interrupted-handoff or interrupted-investigation")
 		casesDir    = flag.String("cases", "eval/cases", "cases folder")
 		outDir      = flag.String("out", "eval/runs", "where batches are kept")
 		principlesF = flag.String("principles", "", "file holding the output of herma principles (required for single-session cases)")
@@ -57,10 +57,17 @@ func run() error {
 		return fmt.Errorf("parallel, repeat and timeout must be positive")
 	}
 	if *scenario != "" {
-		if *scenario != "interrupted-handoff" || *only != "" || *principlesF != "" {
-			return fmt.Errorf("use -scenario interrupted-handoff without -only or -principles")
+		if *only != "" || *principlesF != "" {
+			return fmt.Errorf("use -scenario without -only or -principles")
 		}
-		cases = []eval.Case{eval.InterruptedHandoff(*module)}
+		switch *scenario {
+		case "interrupted-handoff":
+			cases = []eval.Case{eval.InterruptedHandoff(*module)}
+		case "interrupted-investigation":
+			cases = []eval.Case{eval.InterruptedInvestigation(*module)}
+		default:
+			return fmt.Errorf("unknown scenario %q", *scenario)
+		}
 	} else {
 		if *principlesF == "" {
 			return fmt.Errorf("-principles is required: herma principles > FILE")
@@ -157,11 +164,7 @@ func run() error {
 				fmt.Fprintf(os.Stderr, "skipping %s for %s: it lacks the Herma session hook\n", c.Name, a.agent.Name())
 				continue
 			}
-			for _, with := range []bool{true, false} {
-				for i := 1; i <= *repeat; i++ {
-					runs = append(runs, eval.Run{Case: c, Agent: a.agent, Model: a.model, With: with, Repeat: i, Herma: herma})
-				}
-			}
+			runs = append(runs, eval.RunsFor(c, a.agent, a.model, *repeat, herma)...)
 		}
 	}
 	if len(runs) == 0 {
@@ -208,7 +211,12 @@ func run() error {
 		return err
 	}
 	report := filepath.Join(batch, "report.md")
-	md := eval.Markdown(stamp, eval.Summarize(records))
+	var md string
+	if *scenario == "interrupted-investigation" {
+		md = eval.InvestigationReport(stamp, records)
+	} else {
+		md = eval.Markdown(stamp, eval.Summarize(records))
+	}
 	if *scenario != "" {
 		md += eval.StepReport(records)
 	}

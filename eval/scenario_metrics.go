@@ -16,6 +16,8 @@ type Coordination struct {
 }
 
 type StepRecord struct {
+	HandoffFile  bool          `json:"handoff_file,omitempty"`
+	Notes        int           `json:"notes,omitempty"`
 	Name         string        `json:"name"`
 	Seconds      float64       `json:"seconds"`
 	Usage        *TokenUsage   `json:"usage,omitempty"`

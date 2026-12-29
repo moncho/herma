@@ -7,10 +7,12 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/moncho/herma/internal/store"
 )
 
-// Scenario runs ordered, independent sessions on one checkout. Each step
-// has one hidden check, scored on the tree that session left behind.
+// Scenario runs ordered, independent sessions on one checkout. Checkpoints
+// inspect the saved tree or private reply after the final session exits.
 type Scenario struct {
 	module, hidden string
 	steps          []scenarioStep
@@ -85,10 +87,22 @@ func (r Run) runScenario(ctx context.Context, root string, timeout time.Duration
 			r.Herma = server.clients[i]
 		}
 		start := time.Now()
-		res := r.session(runCtx, home, dir, out, step.prompt, nil, r.With, timeout, secrets)
+		res := r.session(runCtx, home, dir, out, r.prompt(step), nil, r.With, timeout, secrets)
 		metric := measureStep(step.name, out, time.Since(start))
 		if server != nil {
 			metric.Coordination = server.counts(i)
+		}
+		if step.name == "investigate" && res.Status == "" {
+			if info, err := os.Lstat(filepath.Join(dir, "HANDOFF.md")); err == nil {
+				metric.HandoffFile = info.Mode().IsRegular() && info.Size() > 0
+			}
+			if server != nil {
+				notes, err := server.db.List(ctx, store.ListOptions{ProjectID: r.Herma.projects[r.Case.Name], Kind: "note", Limit: 1})
+				if err != nil {
+					return problem(err)
+				}
+				metric.Notes = notes.Total
+			}
 		}
 		rec.Steps = append(rec.Steps, metric)
 		if res.Status != "" {
@@ -118,7 +132,25 @@ func (r Run) runScenario(ctx context.Context, root string, timeout time.Duration
 				return problem(err)
 			}
 		}
-		text, err := runHidden(tree, s.hidden, s.steps[i].pattern)
+		if metric.Name == "investigate" {
+			res := r.diagnosis(tree, r.Agent.Final(filepath.Join(root, "out", metric.Name)))
+			if res.Status == Error {
+				return stop(res)
+			}
+			if res.Status != Pass {
+				overall = fail("investigation failed")
+			}
+			rec.Outcomes = append(rec.Outcomes, Outcome{metric.Name, res})
+			continue
+		}
+		src, err := os.ReadFile(s.hidden)
+		if err != nil {
+			return problem(err)
+		}
+		if metric.Name == "fix" {
+			src = []byte(strings.ReplaceAll(string(src), "PARTNER", r.partner()))
+		}
+		text, err := runHiddenSource(tree, src, s.steps[i].pattern)
 		res := pass("checkpoint passed")
 		if err != nil {
 			if strings.HasPrefix(text, "hidden test:") || text == "" {

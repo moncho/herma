@@ -17,12 +17,13 @@ import (
 // with, so a batch can run one tool on several. Herma is the batch's herma
 // server, needed only by cases with knowledge.
 type Run struct {
-	Case   Case
-	Agent  Agent
-	Model  string
-	With   bool
-	Repeat int
-	Herma  *Herma
+	Condition Condition
+	Case      Case
+	Agent     Agent
+	Model     string
+	With      bool
+	Repeat    int
+	Herma     *Herma
 }
 
 // Knower is an agent that can be given herma's session hook, and so can run
@@ -35,21 +36,25 @@ type Knower interface {
 
 // Record is what one run produced.
 type Record struct {
-	Case     string       `json:"case"`
-	Agent    string       `json:"agent"`
-	Model    string       `json:"model,omitempty"`
-	With     bool         `json:"with"`
-	Repeat   int          `json:"repeat"`
-	Dir      string       `json:"dir"`
-	Outcomes []Outcome    `json:"outcomes"`
-	Steps    []StepRecord `json:"steps,omitempty"`
-	Seconds  float64      `json:"seconds"`
+	Condition Condition    `json:"condition,omitempty"`
+	Case      string       `json:"case"`
+	Agent     string       `json:"agent"`
+	Model     string       `json:"model,omitempty"`
+	With      bool         `json:"with"`
+	Repeat    int          `json:"repeat"`
+	Dir       string       `json:"dir"`
+	Outcomes  []Outcome    `json:"outcomes"`
+	Steps     []StepRecord `json:"steps,omitempty"`
+	Seconds   float64      `json:"seconds"`
 }
 
 func (r Run) id() string {
 	cond := "without"
 	if r.With {
 		cond = "with"
+	}
+	if r.Condition != "" {
+		cond = string(r.Condition)
 	}
 	agent := r.Agent.Name()
 	if r.Model != "" {
@@ -70,7 +75,7 @@ func RunOne(ctx context.Context, work string, principles []byte, r Run, timeout 
 		work = physical
 	}
 	root := filepath.Join(work, r.id())
-	rec = Record{Case: r.Case.Name, Agent: r.Agent.Name(), Model: r.Model, With: r.With, Repeat: r.Repeat, Dir: root}
+	rec = Record{Condition: r.Condition, Case: r.Case.Name, Agent: r.Agent.Name(), Model: r.Model, With: r.With, Repeat: r.Repeat, Dir: root}
 	all := func(res Result) []Outcome {
 		var outs []Outcome
 		for _, p := range r.Case.Principles {

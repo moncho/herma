@@ -33,6 +33,10 @@ func runHidden(dir, hiddenTest, pattern string) (string, error) {
 	if err != nil {
 		return "hidden test: " + err.Error(), err
 	}
+	return runHiddenSource(dir, src, pattern)
+}
+
+func runHiddenSource(dir string, src []byte, pattern string) (string, error) {
 	dst := filepath.Join(dir, "herma_eval_test.go")
 	if err := os.WriteFile(dst, src, 0o644); err != nil {
 		return "hidden test: " + err.Error(), err

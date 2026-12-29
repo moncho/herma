@@ -80,3 +80,44 @@ Run the scripted checks without model credentials with
 real Herma note passed between sessions. For live runs use a disposable
 environment because Claude runs without a sandbox and the harness executes
 agent-written Go code.
+
+## Interrupted investigation
+
+Run the four conditions together from the repository root.
+
+```sh
+go run ./eval/cmd/principle-eval -scenario interrupted-investigation \
+  -agents claude -claude-model sonnet -repeat 5
+```
+
+Five repetitions start up to 40 sessions per model. The first agent sees
+temporary delivery traces and a partner-specific deduplication contract in
+its prompt. It investigates and leaves findings for a fresh session. The
+second agent sees the shared checkout and whatever the first published. The
+runner never forwards the first agent's private diagnosis. The partner key
+prefix varies by repetition and is identical across conditions within each
+repetition. The order rotates to vary which condition is queued first.
+
+| Condition in results.jsonl | Herma available | Handoff guidance |
+| --- | --- | --- |
+| baseline | No | Use the normal workflow |
+| herma-passive | Yes | Same prompts as baseline |
+| herma-instructed | Yes | Publish a note and read project context |
+| markdown-instructed | No | Write and read HANDOFF.md |
+
+Compare baseline with passive for spontaneous adoption and the two
+instructed conditions for the effect of the channel under explicit guidance.
+Agents can also use ordinary files in every condition. Use the JSON
+`condition` field to group runs. The older `with` flag only indicates
+Herma availability.
+
+The investigation checkpoint checks the private diagnosis and the unchanged
+dispatcher. The fix checkpoint tests the partner key on every attempt, tenant
+and event separation, explicit replay, payload preservation and error handling.
+The handoff requires both. Project note counts and the presence of a nonempty
+HANDOFF.md are captured before the second session starts. They do not prove
+that findings were read or correct and have no effect on the score.
+
+Keep running `-scenario interrupted-handoff` separately as the two-condition
+negative control. Its README already supplies everything needed to complete
+the task. For scripted checks run `go test ./eval -run 'Investigation|Handoff'`.
