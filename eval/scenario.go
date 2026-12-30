@@ -90,6 +90,12 @@ func (r Run) runScenario(ctx context.Context, root string, timeout time.Duration
 		if server != nil {
 			r.Herma = server.clients[i]
 		}
+		if r.Condition == ClaudeShared && step.name == "fix" {
+			rec.Provenance.Shared, err = transferMemory(filepath.Join(tmp, "investigate"), home, r.marker)
+			if err != nil {
+				return problem(err)
+			}
+		}
 		start := time.Now()
 		res := r.session(runCtx, home, dir, out, r.prompt(step), nil, r.With, timeout, secrets)
 		metric := measureStep(step.name, out, time.Since(start))
@@ -100,9 +106,11 @@ func (r Run) runScenario(ctx context.Context, root string, timeout time.Duration
 			if info, err := os.Lstat(filepath.Join(dir, "HANDOFF.md")); err == nil {
 				metric.HandoffFile = info.Mode().IsRegular() && info.Size() > 0
 			}
-			rec.Provenance.PrivateMemory, err = privateMemoryMarker(home, r.marker)
-			if err != nil {
-				return problem(err)
+			if r.Condition != ClaudeShared {
+				rec.Provenance.PrivateMemory, err = privateMemoryMarker(home, r.marker)
+				if err != nil {
+					return problem(err)
+				}
 			}
 			var project string
 			if server != nil {

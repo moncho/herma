@@ -87,14 +87,14 @@ agent-written Go code.
 
 ## Interrupted investigation
 
-Run the four conditions together from the repository root.
+Run the five conditions together from the repository root.
 
 ```sh
 go run ./eval/cmd/principle-eval -scenario interrupted-investigation \
   -agents claude -claude-model sonnet -repeat 5
 ```
 
-Five repetitions start up to 40 sessions per model. The first agent sees
+Five repetitions start up to 50 sessions per model. The first agent sees
 temporary delivery traces and a partner-specific deduplication contract in
 its prompt. It investigates and leaves findings for a fresh session. The
 second agent sees the shared checkout and whatever the first published. The
@@ -108,6 +108,21 @@ repetition. The order rotates to vary which condition is queued first.
 | herma-passive | Yes | Same prompts as baseline |
 | herma-instructed | Yes | Publish a note and read project context |
 | markdown-instructed | No | Write and read HANDOFF.md |
+| claude-shared | No | Same prompts as baseline, with Claude project memory carried forward |
+
+Compare claude-shared with baseline to measure what changes when native
+project memory survives the handoff. Neither prompt mentions memory. Both
+sessions get fresh client homes. Only claude-shared copies regular Markdown
+files from the first session's project memory into the second before startup.
+It skips symlinks, transcripts, settings, credentials and other projects.
+Each pair starts empty. No memory files are retained in the report.
+
+This uses [Claude Code's project directory override](https://code.claude.com/docs/en/env-vars)
+with CLAUDE_CONFIG_DIR and requires Claude Code 2.1.234 or newer. The
+report shows the number of files transferred. The JSON field
+`provenance.shared_claude_memory` distinguishes a marker in MEMORY.md
+from one in a topic file. Claude may load the index automatically. Neither
+a copied file nor a marker in the index proves that Claude read it.
 
 Compare baseline with passive for spontaneous adoption and the two
 instructed conditions for the effect of the channel under explicit guidance.
@@ -129,16 +144,14 @@ the task. For scripted checks run `go test ./eval -run 'Investigation|Handoff'`.
 ### Reading marker provenance
 
 Each investigation repetition draws a fresh random partner prefix shared
-across its four conditions. Only the investigator receives it in the prompt.
+across its five conditions. Only the investigator receives it in the prompt.
 The Markdown report shows observed matches per run. In results.jsonl, inspect
 `provenance` for the underlying observations.
 
 - **Publication.** Before the fix session starts, the runner looks for the
-  prefix in project note and task bodies and HANDOFF.md. Claude project
-  memory in the investigator's two temporary home locations is checked
-  separately. A match appears as Claude memory (private). The runner
-  passes no private memory to the next session. This tests handoff across
-  independent homes, not continuity within a single Claude profile. It also checks other working
+  prefix in project note and task bodies and HANDOFF.md. In the other four
+  conditions a marker in Claude project memory appears as Claude memory
+  (private) and stays in the investigator's home. The runner also checks other working
   files (including source comments), reachable Git messages and patches,
   and other Herma record content. It lists alternate paths or record IDs.
 - **Delivery.** Successful Herma GETs made with the fix identity record the

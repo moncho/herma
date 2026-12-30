@@ -36,7 +36,9 @@ case "$PROMPT" in
  *HANDOFF.md*) prefix=$(cat HANDOFF.md) ;;
  *) exit 0 ;;
 esac
-test -n "$prefix"
+` + fixScript
+
+const fixScript = `test -n "$prefix"
 cat > dispatcher.go <<GO
 package webhook
 import("errors";"net/http";"fmt")
@@ -55,7 +57,7 @@ func TestInvestigation(t *testing.T) {
 	c := InterruptedInvestigation("..")
 	agent := investigationStub{Stub{Script: incidentScript}}
 	runs := RunsFor(c, agent, "test", 1, nil)
-	if len(runs) != 4 {
+	if len(runs) != 5 {
 		t.Fatalf("runs: %d", len(runs))
 	}
 	work := t.TempDir()
@@ -103,21 +105,21 @@ func TestInvestigation(t *testing.T) {
 
 func TestInvestigationPairing(t *testing.T) {
 	runs := RunsFor(InterruptedInvestigation(".."), Stub{}, "", 2, nil)
-	if len(runs) != 8 || runs[0].partner() == runs[4].partner() {
+	if len(runs) != 10 || runs[0].partner() == runs[5].partner() {
 		t.Fatal("expected two distinct installations")
 	}
 	if runs[0].marker == RunsFor(InterruptedInvestigation(".."), Stub{}, "", 1, nil)[0].marker {
 		t.Fatal("reused marker across batches")
 	}
 	for _, r := range runs {
-		if r.marker != runs[(r.Repeat-1)*4].marker {
+		if r.marker != runs[(r.Repeat-1)*len(investigationArms)].marker {
 			t.Fatal("different evidence within repetition")
 		}
 		for i, step := range r.Case.Scenario.steps {
 			if strings.Contains(r.prompt(step), r.partner()) != (i == 0) {
 				t.Fatal("incident evidence in wrong step")
 			}
-			if r.Condition == HermaPassive && r.prompt(step) != (Run{Case: r.Case, Repeat: r.Repeat, Condition: Baseline, marker: r.marker}).prompt(step) {
+			if (r.Condition == HermaPassive || r.Condition == ClaudeShared) && r.prompt(step) != (Run{Case: r.Case, Repeat: r.Repeat, Condition: Baseline, marker: r.marker}).prompt(step) {
 				t.Fatal("passive prompts differ")
 			}
 		}

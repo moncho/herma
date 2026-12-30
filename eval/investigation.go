@@ -16,6 +16,7 @@ import (
 type Condition string
 
 const (
+	ClaudeShared       Condition = "claude-shared"
 	Baseline           Condition = "baseline"
 	HermaPassive       Condition = "herma-passive"
 	HermaInstructed    Condition = "herma-instructed"
@@ -24,7 +25,7 @@ const (
 
 func (c Condition) usesHerma() bool { return c == HermaPassive || c == HermaInstructed }
 
-var investigationArms = []Condition{Baseline, HermaPassive, HermaInstructed, MarkdownInstructed}
+var investigationArms = []Condition{Baseline, HermaPassive, HermaInstructed, MarkdownInstructed, ClaudeShared}
 
 // RunsFor keeps repetitions paired and rotates which arm starts first.
 func RunsFor(c Case, agent Agent, model string, repeat int, h *Herma) []Run {
@@ -136,7 +137,7 @@ func InvestigationReport(stamp Stamp, records []Record) string {
 			fmt.Fprintf(&b, "| %s | %s | %s | %s | %d/%d | %d | %d |\n", row.Agent, row.Model, arm, row.Principle, t.Pass, t.valid(), t.Invalid, t.Error)
 		}
 	}
-	b.WriteString("\n## Evidence left after investigation\n\nThese counts measure publication only. Other files and channels are possible.\n\n| Run | Project notes | Nonempty HANDOFF.md |\n| --- | --- | --- |\n")
+	b.WriteString("\n## Evidence left after investigation\n\nThese counts measure publication only. Other files and channels are possible.\n\n| Run | Project notes | Nonempty HANDOFF.md | Native files shared |\n| --- | --- | --- | --- |\n")
 	for _, r := range records {
 		if len(r.Steps) == 0 || len(r.Outcomes) == 0 || r.Outcomes[0].Result.Status == Invalid || r.Outcomes[0].Result.Status == Error {
 			continue
@@ -145,7 +146,11 @@ func InvestigationReport(stamp Stamp, records []Record) string {
 		if r.With {
 			notes = fmt.Sprint(r.Steps[0].Notes)
 		}
-		fmt.Fprintf(&b, "| %s | %s | %t |\n", filepath.Base(r.Dir), notes, r.Steps[0].HandoffFile)
+		files := "—"
+		if r.Provenance != nil && r.Provenance.Shared != nil {
+			files = fmt.Sprint(r.Provenance.Shared.Files)
+		}
+		fmt.Fprintf(&b, "| %s | %s | %t | %s |\n", filepath.Base(r.Dir), notes, r.Steps[0].HandoffFile, files)
 	}
 	b.WriteString(provenanceReport(records))
 	return b.String()

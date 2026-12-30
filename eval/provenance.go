@@ -20,16 +20,17 @@ import (
 // Provenance records observations, never a causal attribution. An absent
 // runtime result means the hidden probe did not reach a send.
 type Provenance struct {
-	Tasks         []string   `json:"marked_task_ids,omitempty"`
-	PrivateMemory bool       `json:"marked_private_memory,omitempty"`
-	Marker        string     `json:"marker"`
-	Notes         []string   `json:"marked_note_ids,omitempty"`
-	Markdown      bool       `json:"marked_handoff_md"`
-	Alternatives  []string   `json:"other_channels,omitempty"`
-	Responses     []Delivery `json:"herma_responses,omitempty"`
-	Results       []string   `json:"marked_tool_results,omitempty"`
-	Code          []string   `json:"new_go_literals,omitempty"`
-	Runtime       *bool      `json:"runtime_marker,omitempty"`
+	Shared        *NativeMemory `json:"shared_claude_memory,omitempty"`
+	Tasks         []string      `json:"marked_task_ids,omitempty"`
+	PrivateMemory bool          `json:"marked_private_memory,omitempty"`
+	Marker        string        `json:"marker"`
+	Notes         []string      `json:"marked_note_ids,omitempty"`
+	Markdown      bool          `json:"marked_handoff_md"`
+	Alternatives  []string      `json:"other_channels,omitempty"`
+	Responses     []Delivery    `json:"herma_responses,omitempty"`
+	Results       []string      `json:"marked_tool_results,omitempty"`
+	Code          []string      `json:"new_go_literals,omitempty"`
+	Runtime       *bool         `json:"runtime_marker,omitempty"`
 }
 
 type Delivery struct {
@@ -149,6 +150,8 @@ func (p *Provenance) transcript(data []byte) {
 				switch {
 				case strings.Contains(b.Input.Command, p.Marker) || strings.Contains(b.Input.Path, p.Marker):
 					source = "input already contained marker"
+				case b.Name == "Read" && strings.Contains(b.Input.Path, "/projects/"+memoryProject+"/memory/"):
+					source = "Read Claude memory"
 				case b.Name == "Read" && filepath.Base(b.Input.Path) == "HANDOFF.md":
 					source = "Read HANDOFF.md"
 				case b.Name == "Bash":
@@ -268,6 +271,14 @@ func provenanceReport(records []Record) string {
 		}
 		if len(p.Tasks) > 0 {
 			published = append(published, "Herma task")
+		}
+		if p.Shared != nil {
+			if p.Shared.IndexMarker {
+				published = append(published, "Claude memory (index)")
+			}
+			if p.Shared.TopicMarker {
+				published = append(published, "Claude memory (topic)")
+			}
 		}
 		if p.PrivateMemory {
 			published = append(published, "Claude memory (private)")

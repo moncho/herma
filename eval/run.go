@@ -153,6 +153,9 @@ func (r Run) session(ctx context.Context, root, dir, out, prompt string, princip
 	defer cancel()
 	cmd := r.Agent.Command(runCtx, dir, prompt, out)
 	cmd.Dir = dir
+	if r.Condition == ClaudeShared {
+		env = append(env, "CLAUDE_CODE_PROJECT_DIR_NAME="+memoryProject)
+	}
 	cmd.Env = append(append(agentEnv(root), cmd.Env...), env...)
 	cmd.WaitDelay = 5 * time.Second
 	transcript, err := os.Create(filepath.Join(out, "transcript.jsonl"))
