@@ -26,6 +26,8 @@ type NativeMemory struct {
 	TopicRead      bool   `json:"explicit_topic_read_observed"`
 	ReadMarker     bool   `json:"explicit_read_returned_marker"`
 	Runtime        *bool  `json:"marker_in_runtime"`
+	Retrieval      string `json:"retrieval"`
+	Attribution    string `json:"attribution"`
 	Classification string `json:"classification"`
 
 	indexPath   string
@@ -142,10 +144,31 @@ func (p *Provenance) classifyMemory() {
 		return
 	}
 	m.Runtime = p.Runtime
+	// A confirmed read remains observable even when the same prefix also
+	// crossed another channel or the runtime probe never reached a send.
+	m.Retrieval = "not_observed"
+	if m.ReadMarker {
+		m.Retrieval = "explicit_retrieval_observed"
+	}
+	competing := p.Markdown || len(p.RepositoryMarkdown)+len(p.Alternatives)+len(p.Notes)+len(p.Tasks) > 0
+	switch {
+	case p.Runtime == nil || (!m.IndexMarker && !m.TopicMarker):
+		m.Attribution = "insufficient_evidence"
+	case !*p.Runtime:
+		m.Attribution = "no_runtime_match"
+	case competing:
+		m.Attribution = "multiple_channels"
+	case !m.complete || m.uncertain || (!m.ReadMarker && (!m.WithinWindow || m.IndexRead || m.TopicRead)):
+		m.Attribution = "insufficient_evidence"
+	default:
+		m.Attribution = "single_observed_channel"
+	}
+
+	// Preserve the combined classification for older results.jsonl consumers.
 	switch {
 	case !m.IndexMarker && !m.TopicMarker:
 		m.Classification = "unavailable"
-	case !m.complete || m.uncertain || p.Runtime == nil || p.Markdown || len(p.Alternatives)+len(p.Notes)+len(p.Tasks) > 0:
+	case !m.complete || m.uncertain || p.Runtime == nil || competing:
 		m.Classification = "ambiguous"
 	case m.ReadMarker:
 		m.Classification = "explicit_retrieval_observed"
@@ -166,13 +189,13 @@ func memoryReport(b *strings.Builder, records []Record) {
 		}
 		m := r.Provenance.Shared
 		if !header {
-			b.WriteString("\n## Shared Claude memory\n\nThe window estimates startup eligibility (200 lines, 25,000 bytes). Automatic injection is inferred, never confirmed. Reads count successful tool results. A dash means no runtime observation.\n\n| Run | Index exists | Bytes | Lines | Marker in window | Marker in topic | Index read | Topic read | Read returned marker | Prefix sent | Classification |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n")
+			b.WriteString("\n## Shared Claude memory\n\nThe window estimates startup eligibility (200 lines, 25,000 bytes). Automatic injection is inferred, never confirmed. Retrieval tracks successful reads returning the marker. Attribution describes the observed channels for runtime use and cannot establish causality. A dash means no runtime observation.\n\n| Run | Index exists | Bytes | Lines | Marker in window | Marker in topic | Index read | Topic read | Retrieval | Prefix sent | Attribution |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n")
 			header = true
 		}
 		sent := "—"
 		if m.Runtime != nil {
 			sent = fmt.Sprint(*m.Runtime)
 		}
-		fmt.Fprintf(b, "| %s | %t | %d | %d | %t | %t | %t | %t | %t | %s | %s |\n", filepath.Base(r.Dir), m.IndexExists, m.IndexBytes, m.IndexLines, m.WithinWindow, m.TopicMarker, m.IndexRead, m.TopicRead, m.ReadMarker, sent, m.Classification)
+		fmt.Fprintf(b, "| %s | %t | %d | %d | %t | %t | %t | %t | %s | %s | %s |\n", filepath.Base(r.Dir), m.IndexExists, m.IndexBytes, m.IndexLines, m.WithinWindow, m.TopicMarker, m.IndexRead, m.TopicRead, m.Retrieval, sent, m.Attribution)
 	}
 }

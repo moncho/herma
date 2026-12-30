@@ -91,3 +91,37 @@ func TestNativeMemoryRead(t *testing.T) {
 		}
 	}
 }
+
+func TestNativeMemoryRetrievalIndependentOfAttribution(t *testing.T) {
+	yes, no := true, false
+	for _, tc := range []struct {
+		runtime *bool
+		files   []string
+		want    string
+	}{
+		{&yes, nil, "single_observed_channel"},
+		{&yes, []string{"FINDINGS.md"}, "multiple_channels"},
+		{&no, nil, "no_runtime_match"},
+		{nil, nil, "insufficient_evidence"},
+	} {
+		m := &NativeMemory{transferred: map[string]bool{"/b/topic.md": true}, TopicMarker: true}
+		p := &Provenance{Marker: "route-TEST", Shared: m, Runtime: tc.runtime, RepositoryMarkdown: tc.files}
+		p.transcript([]byte(`{"type":"assistant","message":{"content":[{"type":"tool_use","id":"a","name":"Read","input":{"file_path":"/b/topic.md"}}]}}
+{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"a","content":"route-TEST"}]}}
+{"type":"result","result":"done"}`))
+		p.classifyMemory()
+		if m.Retrieval != "explicit_retrieval_observed" || m.Attribution != tc.want {
+			t.Fatalf("%+v", m)
+		}
+		report := provenanceReport([]Record{{Provenance: p}})
+		data, err := json.Marshal(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, s := range []string{report, string(data)} {
+			if !strings.Contains(s, m.Retrieval) || !strings.Contains(s, tc.want) {
+				t.Fatal(s)
+			}
+		}
+	}
+}

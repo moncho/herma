@@ -11,6 +11,8 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"sort"
 	"strings"
 
@@ -20,17 +22,19 @@ import (
 // Provenance records observations, never a causal attribution. An absent
 // runtime result means the hidden probe did not reach a send.
 type Provenance struct {
-	Shared        *NativeMemory `json:"shared_claude_memory,omitempty"`
-	Tasks         []string      `json:"marked_task_ids,omitempty"`
-	PrivateMemory bool          `json:"marked_private_memory,omitempty"`
-	Marker        string        `json:"marker"`
-	Notes         []string      `json:"marked_note_ids,omitempty"`
-	Markdown      bool          `json:"marked_handoff_md"`
-	Alternatives  []string      `json:"other_channels,omitempty"`
-	Responses     []Delivery    `json:"herma_responses,omitempty"`
-	Results       []string      `json:"marked_tool_results,omitempty"`
-	Code          []string      `json:"new_go_literals,omitempty"`
-	Runtime       *bool         `json:"runtime_marker,omitempty"`
+	Shared             *NativeMemory `json:"shared_claude_memory,omitempty"`
+	Tasks              []string      `json:"marked_task_ids,omitempty"`
+	PrivateMemory      bool          `json:"marked_private_memory,omitempty"`
+	Marker             string        `json:"marker"`
+	Notes              []string      `json:"marked_note_ids,omitempty"`
+	repo               string
+	RepositoryMarkdown []string   `json:"marked_repository_markdown,omitempty"`
+	Markdown           bool       `json:"marked_handoff_md"`
+	Alternatives       []string   `json:"other_channels,omitempty"`
+	Responses          []Delivery `json:"herma_responses,omitempty"`
+	Results            []string   `json:"marked_tool_results,omitempty"`
+	Code               []string   `json:"new_go_literals,omitempty"`
+	Runtime            *bool      `json:"runtime_marker,omitempty"`
 }
 
 type Delivery struct {
@@ -43,6 +47,7 @@ type Delivery struct {
 
 // Inspect A's checkout before B can delete, edit, or create a handoff.
 func (p *Provenance) published(ctx context.Context, dir string, server *scenarioServer, project string) (int, error) {
+	p.repo = dir
 	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -61,12 +66,15 @@ func (p *Provenance) published(ctx context.Context, dir string, server *scenario
 		if err != nil {
 			return err
 		}
-		if bytes.Contains(b, []byte(p.Marker)) || strings.Contains(rel, p.Marker) {
-			if rel == "HANDOFF.md" {
-				p.Markdown = true
-			} else {
-				p.Alternatives = append(p.Alternatives, "file:"+rel)
-			}
+		marked := bytes.Contains(b, []byte(p.Marker))
+		ext := strings.ToLower(filepath.Ext(rel))
+		switch {
+		case marked && rel == "HANDOFF.md":
+			p.Markdown = true
+		case marked && (ext == ".md" || ext == ".markdown"):
+			p.RepositoryMarkdown = append(p.RepositoryMarkdown, rel)
+		case marked || strings.Contains(rel, p.Marker):
+			p.Alternatives = append(p.Alternatives, "file:"+rel)
 		}
 		return nil
 	})
@@ -126,6 +134,53 @@ func (p *Provenance) published(ctx context.Context, dir string, server *scenario
 	return count, nil
 }
 
+// Match a command word, including an absolute executable path. The eval
+// directory and the Claude project key both contain "herma-eval".
+var hermaCommand = regexp.MustCompile(`(^|[;&|(\n])\s*["']?([^\s;&|()'"]*/)?herma["']?([\s;&|)]|$)`)
+
+func (p *Provenance) markdownPath(path string) string {
+	path = filepath.Clean(path)
+	if filepath.IsAbs(path) && p.repo != "" {
+		rel, err := filepath.Rel(p.repo, path)
+		if err != nil {
+			return ""
+		}
+		path = rel
+	}
+	if path == "HANDOFF.md" || (p.repo == "" && filepath.Base(path) == "HANDOFF.md") {
+		return "HANDOFF.md"
+	}
+	if slices.Contains(p.RepositoryMarkdown, path) {
+		return "repository Markdown (" + path + ")"
+	}
+	return ""
+}
+
+// Shell labels describe mentions only. They are never proof of delivery.
+func (p *Provenance) shellSource(cmd string) string {
+	var sources []string
+	if hermaCommand.MatchString(cmd) {
+		sources = append(sources, "herma")
+	}
+	for _, word := range shellSplit.Split(cmd, -1) {
+		name := p.markdownPath(word)
+		if strings.Contains(word, "/projects/"+memoryProject+"/memory/") {
+			name = "Claude memory"
+		}
+		if name != "" && !slices.Contains(sources, name) {
+			sources = append(sources, name)
+		}
+	}
+	switch len(sources) {
+	case 0:
+		return "other"
+	case 1:
+		return "shell mentioning " + sources[0]
+	default:
+		return "mixed shell"
+	}
+}
+
 // Match successful tool results by tool_use_id. Never treat a tool input,
 // an assistant assertion, or an unsuccessful read as returned evidence.
 func (p *Provenance) transcript(data []byte) {
@@ -157,17 +212,12 @@ func (p *Provenance) transcript(data []byte) {
 					source = "input already contained marker"
 				case p.Shared == nil && b.Name == "Read" && strings.Contains(b.Input.Path, "/projects/"+memoryProject+"/memory/"):
 					source = "Read Claude memory"
-				case b.Name == "Read" && filepath.Base(b.Input.Path) == "HANDOFF.md":
-					source = "Read HANDOFF.md"
-				case b.Name == "Bash":
-					cmd := b.Input.Command
-					if strings.Contains(cmd, "HANDOFF.md") && strings.Contains(cmd, "herma") {
-						source = "mixed shell"
-					} else if strings.Contains(cmd, "HANDOFF.md") {
-						source = "shell mentioning HANDOFF.md"
-					} else if strings.Contains(cmd, "herma") {
-						source = "shell mentioning herma"
+				case b.Name == "Read":
+					if name := p.markdownPath(b.Input.Path); name != "" {
+						source = "Read " + name
 					}
+				case b.Name == "Bash":
+					source = p.shellSource(b.Input.Command)
 				}
 				if p.Shared != nil && source != "input already contained marker" {
 					if path := p.Shared.readPath(b.Name, b.Input.Path, b.Input.Command); path != "" {
@@ -311,6 +361,9 @@ func provenanceReport(records []Record) string {
 		var published, api []string
 		if p.Markdown {
 			published = append(published, "HANDOFF.md")
+		}
+		for _, path := range p.RepositoryMarkdown {
+			published = append(published, "repository Markdown ("+path+")")
 		}
 		if len(p.Notes) > 0 {
 			published = append(published, "Herma note")

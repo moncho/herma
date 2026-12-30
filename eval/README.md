@@ -110,6 +110,8 @@ repetition. The order rotates to vary which condition is queued first.
 | markdown-instructed | No | Write and read HANDOFF.md |
 | claude-shared | No | Same prompts as baseline, with Claude project memory carried forward |
 
+See the [Sonnet results for both scenarios](scenarios/interrupted-investigation/sonnet-results.md).
+
 Compare claude-shared with baseline to measure what changes when native
 project memory survives the handoff. Neither prompt mentions memory. Both
 sessions get fresh client homes. Only claude-shared copies regular Markdown
@@ -134,7 +136,18 @@ does not put the topic's contents in the window.
 The JSON and report distinguish successful reads of the index and topics
 from results containing the prefix. We recognize Claude Read and simple
 single-file `cat` calls targeting transferred files. Complex commands may
-leave retrieval ambiguous. Interpret the classification as follows.
+leave retrieval ambiguous. Read the two fields independently.
+
+- `retrieval` reports `explicit_retrieval_observed` when a successful read
+  returned the prefix from a transferred file that contained it. Otherwise
+  it reports `not_observed`. This remains independent of runtime use.
+- `attribution` reports `single_observed_channel` when only native memory
+  explains a send in the available evidence, or `multiple_channels` when
+  competing sources also contained the prefix. A negative probe gives
+  `no_runtime_match`. Missing or inconclusive evidence gives
+  `insufficient_evidence`. A single observed channel cannot prove causality.
+
+The JSON retains the combined `classification` for existing consumers.
 
 | Classification | Evidence |
 | --- | --- |
@@ -172,7 +185,11 @@ The Markdown report shows observed matches per run. In results.jsonl, inspect
 `provenance` for the underlying observations.
 
 - **Publication.** Before the fix session starts, the runner looks for the
-  prefix in project note and task bodies and HANDOFF.md. In the other four
+  prefix in project note and task bodies and HANDOFF.md. Other regular
+  `.md` and `.markdown` files containing the prefix appear by relative path
+  in `marked_repository_markdown` and the Published in column. Extension
+  matching ignores case. A filename match alone stays in other channels.
+  In the four non-shared
   conditions a marker in Claude project memory appears as Claude memory
   (private) and stays in the investigator's home. The runner also checks other working
   files (including source comments), reachable Git messages and patches,
@@ -184,7 +201,9 @@ The Markdown report shows observed matches per run. In results.jsonl, inspect
   normally omits note bodies.
 - **Tool output.** Claude tool results are matched to calls by ID. Only
   successful results containing the prefix count. Shell labels describe
-  the command text. A multi-file command can leave the source ambiguous.
+  the command text. The matcher recognizes simple Herma commands and
+  executable paths, ignoring the `herma-eval` directory name. Shell wrappers
+  can evade detection. A multi-file command can leave the source ambiguous.
   See out/fix/transcript.jsonl for the original sequence.
 - **Implementation.** The runner looks for production Go files with a
   marker-bearing string literal absent from that file at handoff. Comments

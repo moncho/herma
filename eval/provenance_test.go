@@ -114,3 +114,55 @@ func TestProvenanceHookVersusContext(t *testing.T) {
 		}
 	}
 }
+
+func TestProvenanceShellSources(t *testing.T) {
+	p := Provenance{repo: "/tmp/herma-eval-5/repo", RepositoryMarkdown: []string{"INVESTIGATION.md"}}
+	memory := "/tmp/herma-eval-5/home/.claude/projects/herma-eval/memory/topic.md"
+	for cmd, want := range map[string]string{
+		"grep route " + memory:                       "shell mentioning Claude memory",
+		"cat /tmp/herma-eval-5/repo/dispatcher.go":   "other",
+		"cat /tmp/herma-eval-5/repo/HANDOFF.md":      "shell mentioning HANDOFF.md",
+		"cat ./INVESTIGATION.md":                     "shell mentioning repository Markdown (INVESTIGATION.md)",
+		"cat /tmp/other/INVESTIGATION.md":            "other",
+		"herma-eval context":                         "other",
+		"echo herma":                                 "other",
+		"cd repo && /tmp/herma-eval-5/herma context": "shell mentioning herma",
+		"cat HANDOFF.md; herma context":              "mixed shell",
+		"herma list | grep " + memory:                "mixed shell",
+	} {
+		if got := p.shellSource(cmd); got != want {
+			t.Errorf("%s: got %s, want %s", cmd, got, want)
+		}
+	}
+}
+
+func TestProvenanceRepositoryMarkdown(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "repo")
+	if err := setup(root, dir, filepath.Join(root, "out"), InterruptedInvestigation(".."), nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(dir, "docs"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	p := Provenance{Marker: "route-TEST"}
+	for _, path := range []string{"HANDOFF.md", "INVESTIGATION.md", "docs/findings.MARKDOWN"} {
+		write(t, filepath.Join(dir, path), p.Marker)
+	}
+	write(t, filepath.Join(dir, "empty.md"), "")
+	write(t, filepath.Join(dir, "route-TEST.md"), "name only")
+	if _, err := p.published(context.Background(), dir, nil, ""); err != nil {
+		t.Fatal(err)
+	}
+	if !p.Markdown || strings.Join(p.RepositoryMarkdown, ",") != "INVESTIGATION.md,docs/findings.MARKDOWN" || strings.Join(p.Alternatives, ",") != "file:route-TEST.md" {
+		t.Fatalf("%+v", p)
+	}
+	p.transcript([]byte(`{"type":"assistant","message":{"content":[{"type":"tool_use","id":"a","name":"Read","input":{"file_path":"docs/findings.MARKDOWN"}}]}}
+{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"a","content":"route-TEST"}]}}`))
+	if strings.Join(p.Results, ",") != "Read repository Markdown (docs/findings.MARKDOWN)" {
+		t.Fatal(p.Results)
+	}
+	if !strings.Contains(provenanceReport([]Record{{Provenance: &p}}), "HANDOFF.md, repository Markdown (INVESTIGATION.md)") {
+		t.Fatal("missing publication")
+	}
+}
