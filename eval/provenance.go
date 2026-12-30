@@ -130,7 +130,12 @@ func (p *Provenance) published(ctx context.Context, dir string, server *scenario
 // an assistant assertion, or an unsuccessful read as returned evidence.
 func (p *Provenance) transcript(data []byte) {
 	calls := map[string]string{}
-	for _, line := range claudeLines(data) {
+	reads := map[string]string{}
+	lines, valid := parseClaudeLines(data)
+	for _, line := range lines {
+		if p.Shared != nil && line.Type == "result" {
+			p.Shared.complete = valid
+		}
 		var blocks []struct {
 			Type, ID, Name string
 			Input          struct {
@@ -150,7 +155,7 @@ func (p *Provenance) transcript(data []byte) {
 				switch {
 				case strings.Contains(b.Input.Command, p.Marker) || strings.Contains(b.Input.Path, p.Marker):
 					source = "input already contained marker"
-				case b.Name == "Read" && strings.Contains(b.Input.Path, "/projects/"+memoryProject+"/memory/"):
+				case p.Shared == nil && b.Name == "Read" && strings.Contains(b.Input.Path, "/projects/"+memoryProject+"/memory/"):
 					source = "Read Claude memory"
 				case b.Name == "Read" && filepath.Base(b.Input.Path) == "HANDOFF.md":
 					source = "Read HANDOFF.md"
@@ -164,15 +169,37 @@ func (p *Provenance) transcript(data []byte) {
 						source = "shell mentioning herma"
 					}
 				}
+				if p.Shared != nil && source != "input already contained marker" {
+					if path := p.Shared.readPath(b.Name, b.Input.Path, b.Input.Command); path != "" {
+						reads[b.ID] = path
+						source = "Read Claude memory"
+					}
+				}
 				calls[b.ID] = source
 			}
-			if line.Type != "user" || b.Type != "tool_result" || b.Failed || calls[b.ToolID] == "" {
+			if line.Type != "user" || b.Type != "tool_result" {
+				continue
+			}
+			if calls[b.ToolID] == "" {
+				if p.Shared != nil {
+					p.Shared.uncertain = true
+				}
+				continue
+			}
+			source := calls[b.ToolID]
+			delete(calls, b.ToolID)
+			path := reads[b.ToolID]
+			delete(reads, b.ToolID)
+			if b.Failed {
 				continue
 			}
 			var output string
 			if json.Unmarshal(b.Content, &output) != nil {
 				var parts []struct{ Type, Text string }
 				if json.Unmarshal(b.Content, &parts) != nil {
+					if p.Shared != nil {
+						p.Shared.uncertain = true
+					}
 					continue
 				}
 				for _, part := range parts {
@@ -181,11 +208,30 @@ func (p *Provenance) transcript(data []byte) {
 					}
 				}
 			}
-			if strings.Contains(output, p.Marker) {
-				p.Results = append(p.Results, calls[b.ToolID])
+			marked := strings.Contains(output, p.Marker)
+			if path != "" {
+				m := p.Shared
+				if path == m.indexPath {
+					m.IndexRead = true
+				} else {
+					m.TopicRead = true
+				}
+				if marked && m.transferred[path] {
+					m.ReadMarker = true
+				}
+				if marked != m.transferred[path] {
+					m.uncertain = true
+				}
+			} else if marked && p.Shared != nil && source != "input already contained marker" {
+				p.Shared.uncertain = true
 			}
-			delete(calls, b.ToolID)
+			if marked {
+				p.Results = append(p.Results, source)
+			}
 		}
+	}
+	if p.Shared != nil && len(calls) > 0 {
+		p.Shared.uncertain = true
 	}
 }
 
@@ -294,6 +340,7 @@ func provenanceReport(records []Record) string {
 		}
 		fmt.Fprintf(&b, "| %s | %s | %s | %s | %s | %s | %s |\n", filepath.Base(r.Dir), cell(published), cell(api), cell(p.Results), cell(p.Code), sent, cell(p.Alternatives))
 	}
+	memoryReport(&b, records)
 	return b.String()
 }
 

@@ -57,6 +57,7 @@ func (r Run) runScenario(ctx context.Context, root string, timeout time.Duration
 			return problem(fmt.Errorf("missing investigation marker: construct paired runs with RunsFor"))
 		}
 		rec.Provenance = &Provenance{Marker: r.marker}
+		defer rec.Provenance.classifyMemory()
 	}
 	var bind func(string) error
 	var server *scenarioServer

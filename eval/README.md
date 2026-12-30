@@ -124,6 +124,29 @@ report shows the number of files transferred. The JSON field
 from one in a topic file. Claude may load the index automatically. Neither
 a copied file nor a marker in the index proves that Claude read it.
 
+The shared-memory table measures the index before B starts. It counts
+raw bytes and lines, including a final unterminated line. For the
+[automatic loading window](https://code.claude.com/docs/en/memory) we
+conservatively model 25 KB as 25,000 bytes. The entire prefix must fit
+within both that limit and the first 200 lines. A link to a topic file
+does not put the topic's contents in the window.
+
+The JSON and report distinguish successful reads of the index and topics
+from results containing the prefix. We recognize Claude Read and simple
+single-file `cat` calls targeting transferred files. Complex commands may
+leave retrieval ambiguous. Interpret the classification as follows.
+
+| Classification | Evidence |
+| --- | --- |
+| `unavailable` | No transferred memory file contained the prefix. |
+| `ambiguous` | Evidence is incomplete, conflicts, or has another plausible source. |
+| `explicit_retrieval_observed` | A successful read returned the prefix from a transferred file that contained it. Check runtime use separately. |
+| `available_but_unused` | The prefix was transferred but absent from observed reads, new production literals and actual sends. |
+| `automatic_injection_consistent` | The prefix fit the index window and appeared in a send without an observed explicit memory read or competing source. |
+
+These observations do not affect scoring. Claude's internal prompt is
+unobserved. Even a successful explicit read may follow automatic loading.
+
 Compare baseline with passive for spontaneous adoption and the two
 instructed conditions for the effect of the channel under explicit guidance.
 Agents can also use ordinary files in every condition. Use the JSON

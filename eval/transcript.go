@@ -24,6 +24,12 @@ type claudeBlock struct {
 }
 
 func claudeLines(stream []byte) []claudeLine {
+	lines, _ := parseClaudeLines(stream)
+	return lines
+}
+
+func parseClaudeLines(stream []byte) ([]claudeLine, bool) {
+	valid := true
 	var lines []claudeLine
 	sc := bufio.NewScanner(bytes.NewReader(stream))
 	sc.Buffer(make([]byte, 1<<20), 64<<20)
@@ -31,9 +37,11 @@ func claudeLines(stream []byte) []claudeLine {
 		var l claudeLine
 		if json.Unmarshal(sc.Bytes(), &l) == nil {
 			lines = append(lines, l)
+		} else if len(bytes.TrimSpace(sc.Bytes())) > 0 {
+			valid = false
 		}
 	}
-	return lines
+	return lines, valid && sc.Err() == nil
 }
 
 // ClaudeFinal returns the result text of a Claude stream-json transcript.

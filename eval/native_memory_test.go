@@ -44,7 +44,9 @@ grep -q delivery.md "$memory/MEMORY.md"
 prefix=$(cat "$memory/delivery.md")
 printf '{"type":"assistant","message":{"content":[{"type":"tool_use","id":"read","name":"Read","input":{"file_path":"%s/delivery.md"}}]}}\n' "$memory"
 printf '{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"read","content":"%s"}]}}\n' "$prefix"
-` + fixScript
+` + fixScript + `
+printf '{"type":"result","result":"fixed"}\n'
+`
 	cmd := exec.CommandContext(ctx, "sh", "-c", script)
 	cmd.Env = []string{"PROMPT=" + prompt}
 	return cmd
@@ -62,6 +64,9 @@ func TestInvestigationSharedMemory(t *testing.T) {
 		p := rec.Provenance
 		if rec.With || rec.Outcomes[2].Result.Status != Pass || p.Shared == nil || p.Shared.Files != 2 || p.Shared.IndexMarker || !p.Shared.TopicMarker || p.PrivateMemory || p.Runtime == nil || !*p.Runtime || strings.Join(p.Results, ",") != "Read Claude memory" {
 			t.Fatalf("%+v %+v", rec, p)
+		}
+		if !p.Shared.TopicRead || p.Shared.IndexRead || !p.Shared.ReadMarker || p.Shared.Classification != "explicit_retrieval_observed" || !strings.Contains(InvestigationReport(Stamp{Repeat: 1}, []Record{rec}), "explicit_retrieval_observed") {
+			t.Fatalf("shared evidence: %+v", p.Shared)
 		}
 		if !strings.Contains(InvestigationReport(Stamp{Repeat: 1}, []Record{rec}), "Claude memory (topic)") {
 			t.Fatal("missing topic evidence")
