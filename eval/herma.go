@@ -25,6 +25,7 @@ const agentIdentity = "eval-agent"
 // one does: the session hook lists the titles and the herma command reads a
 // record. Nothing of the user's own herma is read or written.
 type Herma struct {
+	hookURL                        string
 	bin, url, clientFile, identity string
 	projects                       map[string]string // case name to project ID
 	secrets                        []string
@@ -138,7 +139,11 @@ func (h *Herma) Env() []string {
 // as herma hook install does.
 func (h *Herma) InstallClaudeHook(home string) error {
 	command := func(client string) (string, error) {
-		return hooks.QuoteCommand([]string{h.bin, "--url", h.url, "--credentials", h.clientFile, "--identity", h.identity, "hook", "session-start", "--client", client})
+		url := h.hookURL
+		if url == "" {
+			url = h.url
+		}
+		return hooks.QuoteCommand([]string{h.bin, "--url", url, "--credentials", h.clientFile, "--identity", h.identity, "hook", "session-start", "--client", client})
 	}
 	_, err := hooks.InstallUser(home, filepath.Join(home, ".codex"), "claude", command, true)
 	return err

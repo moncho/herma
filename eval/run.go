@@ -17,6 +17,7 @@ import (
 // with, so a batch can run one tool on several. Herma is the batch's herma
 // server, needed only by cases with knowledge.
 type Run struct {
+	marker    string
 	Condition Condition
 	Case      Case
 	Agent     Agent
@@ -36,16 +37,17 @@ type Knower interface {
 
 // Record is what one run produced.
 type Record struct {
-	Condition Condition    `json:"condition,omitempty"`
-	Case      string       `json:"case"`
-	Agent     string       `json:"agent"`
-	Model     string       `json:"model,omitempty"`
-	With      bool         `json:"with"`
-	Repeat    int          `json:"repeat"`
-	Dir       string       `json:"dir"`
-	Outcomes  []Outcome    `json:"outcomes"`
-	Steps     []StepRecord `json:"steps,omitempty"`
-	Seconds   float64      `json:"seconds"`
+	Provenance *Provenance  `json:"provenance,omitempty"`
+	Condition  Condition    `json:"condition,omitempty"`
+	Case       string       `json:"case"`
+	Agent      string       `json:"agent"`
+	Model      string       `json:"model,omitempty"`
+	With       bool         `json:"with"`
+	Repeat     int          `json:"repeat"`
+	Dir        string       `json:"dir"`
+	Outcomes   []Outcome    `json:"outcomes"`
+	Steps      []StepRecord `json:"steps,omitempty"`
+	Seconds    float64      `json:"seconds"`
 }
 
 func (r Run) id() string {

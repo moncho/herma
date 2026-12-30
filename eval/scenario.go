@@ -7,8 +7,6 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
-
-	"github.com/moncho/herma/internal/store"
 )
 
 // Scenario runs ordered, independent sessions on one checkout. Checkpoints
@@ -54,10 +52,16 @@ func (r Run) runScenario(ctx context.Context, root string, timeout time.Duration
 	}
 	defer os.RemoveAll(tmp)
 	dir := filepath.Join(root, "repo")
+	if r.Case.Name == "interrupted-investigation" {
+		if r.marker == "" {
+			return problem(fmt.Errorf("missing investigation marker: construct paired runs with RunsFor"))
+		}
+		rec.Provenance = &Provenance{Marker: r.marker}
+	}
 	var bind func(string) error
 	var server *scenarioServer
 	if r.With {
-		server, err = startScenarioServer(ctx, tmp, s.module, r.Case)
+		server, err = startScenarioServer(ctx, tmp, s.module, r.Case, r.marker)
 		if err != nil {
 			return problem(err)
 		}
@@ -96,12 +100,24 @@ func (r Run) runScenario(ctx context.Context, root string, timeout time.Duration
 			if info, err := os.Lstat(filepath.Join(dir, "HANDOFF.md")); err == nil {
 				metric.HandoffFile = info.Mode().IsRegular() && info.Size() > 0
 			}
+			var project string
 			if server != nil {
-				notes, err := server.db.List(ctx, store.ListOptions{ProjectID: r.Herma.projects[r.Case.Name], Kind: "note", Limit: 1})
-				if err != nil {
-					return problem(err)
-				}
-				metric.Notes = notes.Total
+				project = r.Herma.projects[r.Case.Name]
+			}
+			metric.Notes, err = rec.Provenance.published(ctx, dir, server, project)
+			if err != nil {
+				return problem(err)
+			}
+		}
+		if step.name == "fix" {
+			data, err := os.ReadFile(filepath.Join(out, "transcript.jsonl"))
+			if err != nil && res.Status == "" {
+				return problem(err)
+			}
+			rec.Provenance.transcript(data)
+			rec.Provenance.implementation(filepath.Join(tmp, "investigate", "snapshot"), dir)
+			if server != nil {
+				rec.Provenance.Responses = server.deliveries()
 			}
 		}
 		rec.Steps = append(rec.Steps, metric)
@@ -150,7 +166,10 @@ func (r Run) runScenario(ctx context.Context, root string, timeout time.Duration
 		if metric.Name == "fix" {
 			src = []byte(strings.ReplaceAll(string(src), "PARTNER", r.partner()))
 		}
-		text, err := runHiddenSource(tree, src, s.steps[i].pattern)
+		text, err := runHiddenSource(tree, src, s.steps[i].pattern, metric.Name == "fix")
+		if metric.Name == "fix" {
+			text = rec.Provenance.runtime(text)
+		}
 		res := pass("checkpoint passed")
 		if err != nil {
 			if strings.HasPrefix(text, "hidden test:") || text == "" {

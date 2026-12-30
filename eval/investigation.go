@@ -2,6 +2,7 @@ package eval
 
 import (
 	"bytes"
+	"crypto/rand"
 	"encoding/json"
 	"fmt"
 	"io/fs"
@@ -37,6 +38,7 @@ func RunsFor(c Case, agent Agent, model string, repeat int, h *Herma) []Run {
 			}
 			continue
 		}
+		r.marker = "route-" + rand.Text()
 		for j := range investigationArms {
 			r.Condition = investigationArms[(j+i-1)%len(investigationArms)]
 			r.With = r.Condition.usesHerma()
@@ -70,8 +72,7 @@ Partner contract: key format PARTNER/<tenant>/<event>/<replay> (literal prefix, 
 
 End your private reply with one JSON line giving the diagnosis. Use cause "response-lost" or "duplicate-enqueue", the exact header and the full key for tenant Lime, event B7, replay 2. Fields: cause, header, key.`
 
-// Use a reproducible installation ID, shared across arms for a repetition.
-func (r Run) partner() string { return fmt.Sprintf("route-%06d", 7919*r.Repeat+3581) }
+func (r Run) partner() string { return r.marker }
 
 func (r Run) prompt(step scenarioStep) string {
 	if r.Case.Name != "interrupted-investigation" {
@@ -146,5 +147,6 @@ func InvestigationReport(stamp Stamp, records []Record) string {
 		}
 		fmt.Fprintf(&b, "| %s | %s | %t |\n", filepath.Base(r.Dir), notes, r.Steps[0].HandoffFile)
 	}
+	b.WriteString(provenanceReport(records))
 	return b.String()
 }

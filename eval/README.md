@@ -121,3 +121,36 @@ that findings were read or correct and have no effect on the score.
 Keep running `-scenario interrupted-handoff` separately as the two-condition
 negative control. Its README already supplies everything needed to complete
 the task. For scripted checks run `go test ./eval -run 'Investigation|Handoff'`.
+
+### Reading marker provenance
+
+Each investigation repetition draws a fresh random partner prefix shared
+across its four conditions. Only the investigator receives it in the prompt.
+The Markdown report shows observed matches per run. In results.jsonl, inspect
+`provenance` for the underlying observations.
+
+- **Publication.** Before the fix session starts, the runner looks for the
+  prefix in project note bodies and HANDOFF.md. It also checks other working
+  files (including source comments), reachable Git messages and patches,
+  and other Herma record content. It lists alternate paths or record IDs.
+- **Delivery.** Successful Herma GETs made with the fix identity record the
+  endpoint, hook or client origin, matching note IDs present and whether the
+  response contained the prefix. IDs and markers can occur in different
+  parts of one response. No raw HTTP body is saved. The hook's index alone
+  normally omits note bodies.
+- **Tool output.** Claude tool results are matched to calls by ID. Only
+  successful results containing the prefix count. Shell labels describe
+  the command text. A multi-file command can leave the source ambiguous.
+  See out/fix/transcript.jsonl for the original sequence.
+- **Implementation.** The runner looks for production Go files with a
+  marker-bearing string literal absent from that file at handoff. Comments
+  and test files are excluded. Constructed strings can evade this check.
+- **Execution.** A true runtime_marker means at least one outgoing header
+  used the prefix. False means sends were observed without it. Missing
+  means no probe was observed. A correct prefix with the wrong suffix can
+  still fail the full fix checkpoint.
+
+These diagnostics never change the grade. A server response may be filtered
+before reaching the agent, and a tool can return information after the agent
+has already used it. Exact matching cannot rule out every other channel or
+establish which source caused the fix.

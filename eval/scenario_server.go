@@ -1,6 +1,7 @@
 package eval
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/json"
@@ -17,11 +18,13 @@ import (
 )
 
 type scenarioServer struct {
-	db      *store.Store
-	clients []*Herma
-	close   func()
-	mu      sync.Mutex
-	metrics []Coordination
+	db          *store.Store
+	clients     []*Herma
+	close       func()
+	mu          sync.Mutex
+	metrics     []Coordination
+	responses   []Delivery
+	markedNotes []string
 }
 
 func (s *scenarioServer) counts(i int) *Coordination {
@@ -33,7 +36,7 @@ func (s *scenarioServer) counts(i int) *Coordination {
 
 // Only the agent API is needed. Each repetition gets a private database
 // and each step a distinct agent credential. No reviewer endpoint exists.
-func startScenarioServer(ctx context.Context, tmp, module string, c Case) (*scenarioServer, error) {
+func startScenarioServer(ctx context.Context, tmp, module string, c Case, marker string) (*scenarioServer, error) {
 	bin := filepath.Join(tmp, "herma")
 	build := exec.CommandContext(ctx, "go", "build", "-o", bin, "./cmd/herma")
 	build.Dir = module
@@ -63,23 +66,62 @@ func startScenarioServer(ctx context.Context, tmp, module string, c Case) (*scen
 	}
 	s.db = db
 	handler := api.NewHandler(db, ids)
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		s.mu.Lock()
-		for i, id := range ids {
-			if r.Header.Get("Authorization") != "Bearer "+id.Token {
-				continue
+	serve := func(source string) *httptest.Server {
+		return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			observe := false
+			s.mu.Lock()
+			for i, id := range ids {
+				if r.Header.Get("Authorization") != "Bearer "+id.Token {
+					continue
+				}
+				observe = marker != "" && id.Name == "eval-fix" && r.Method == "GET"
+				switch {
+				case r.Method == "GET" && r.URL.Path == "/v1/context":
+					s.metrics[i].ContextRequests++
+				case r.Method == "POST" && r.URL.Path == "/v1/records":
+					s.metrics[i].CreateRequests++
+				}
 			}
-			switch {
-			case r.Method == "GET" && r.URL.Path == "/v1/context":
-				s.metrics[i].ContextRequests++
-			case r.Method == "POST" && r.URL.Path == "/v1/records":
-				s.metrics[i].CreateRequests++
+			s.mu.Unlock()
+			if !observe {
+				handler.ServeHTTP(w, r)
+				return
 			}
-		}
-		s.mu.Unlock()
-		handler.ServeHTTP(w, r)
-	}))
+			// Keep the response body in memory only for this request. A successful
+			// API read does not imply the CLI displayed the same bytes to Claude.
+			rr := httptest.NewRecorder()
+			handler.ServeHTTP(rr, r)
+			if rr.Code == http.StatusOK {
+				endpoint := r.URL.Path
+				if f := r.URL.Query().Get("format"); f != "" {
+					endpoint += "?format=" + f
+				}
+				d := Delivery{Source: source, Endpoint: endpoint, Marker: bytes.Contains(rr.Body.Bytes(), []byte(marker))}
+				s.mu.Lock()
+				for _, id := range s.markedNotes {
+					if bytes.Contains(rr.Body.Bytes(), []byte(id)) {
+						d.Notes = append(d.Notes, id)
+					}
+				}
+				s.responses = append(s.responses, d)
+				s.mu.Unlock()
+			}
+			for k, v := range rr.Header() {
+				w.Header()[k] = v
+			}
+			w.WriteHeader(rr.Code)
+			_, _ = w.Write(rr.Body.Bytes())
+		}))
+	}
+	srv := serve("client")
 	s.close = func() { srv.Close(); db.Close() }
+	if marker != "" {
+		hook := serve("session-hook")
+		for _, h := range s.clients {
+			h.hookURL = hook.URL
+		}
+		s.close = func() { hook.Close(); srv.Close(); db.Close() }
+	}
 	for _, h := range s.clients {
 		h.url = srv.URL
 	}
@@ -94,4 +136,10 @@ func startScenarioServer(ctx context.Context, tmp, module string, c Case) (*scen
 	s.metrics[0] = Coordination{}
 	s.mu.Unlock()
 	return s, nil
+}
+
+func (s *scenarioServer) deliveries() []Delivery {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]Delivery(nil), s.responses...)
 }

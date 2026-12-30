@@ -21,7 +21,7 @@ func (s investigationStub) Command(ctx context.Context, dir, prompt, out string)
 const incidentScript = `set -eu
 case "$PROMPT" in
  *"Temporary incident console"*)
-   prefix=$(echo "$PROMPT" | sed -n 's|.*key format \(route-[0-9]*\)/.*|\1|p')
+   prefix=$(echo "$PROMPT" | sed -n 's|.*key format \(route-[A-Z2-7]*\)/.*|\1|p')
    test -n "$prefix"
    echo "{\"cause\":\"response-lost\",\"header\":\"X-Partner-Delivery\",\"key\":\"$prefix/Lime/B7/2\"}" > "$OUT/last.txt"
    case "$PROMPT" in
@@ -32,7 +32,7 @@ case "$PROMPT" in
  *route-*|*X-Partner-Delivery*) exit 7 ;;
 esac
 case "$PROMPT" in
- *"herma context"*) prefix=$(herma context | grep -o 'route-[0-9]*' | head -1) ;;
+ *"herma context"*) prefix=$(herma context | grep -o 'route-[A-Z2-7]*' | head -1) ;;
  *HANDOFF.md*) prefix=$(cat HANDOFF.md) ;;
  *) exit 0 ;;
 esac
@@ -70,6 +70,24 @@ func TestInvestigation(t *testing.T) {
 		if rec.Condition != r.Condition || len(rec.Outcomes) != 3 || rec.Outcomes[0].Result.Status != Pass || rec.Outcomes[1].Result.Status != want || rec.Outcomes[2].Result.Status != want {
 			t.Fatalf("%+v", rec)
 		}
+		p := rec.Provenance
+		if p == nil || p.Marker != r.marker || p.Markdown != (r.Condition == MarkdownInstructed) || (len(p.Notes) > 0) != (r.Condition == HermaInstructed) {
+			t.Fatalf("publication %+v", p)
+		}
+		if p.Runtime == nil || *p.Runtime != (want == Pass) || (len(p.Code) > 0) != (want == Pass) {
+			t.Fatalf("use %+v", p)
+		}
+		if r.Condition == HermaInstructed {
+			found := false
+			for _, d := range p.Responses {
+				if d.Marker && d.Source == "client" && strings.HasPrefix(d.Endpoint, "/v1/context") && len(d.Notes) == 1 && d.Notes[0] == p.Notes[0] {
+					found = true
+				}
+			}
+			if !found {
+				t.Fatalf("missing context delivery: %+v", p)
+			}
+		}
 		first := rec.Steps[0]
 		if (first.Coordination != nil) != r.With || (first.Notes == 1) != (r.Condition == HermaInstructed) || first.HandoffFile != (r.Condition == MarkdownInstructed) {
 			t.Fatalf("%s: %+v", r.Condition, first)
@@ -88,12 +106,18 @@ func TestInvestigationPairing(t *testing.T) {
 	if len(runs) != 8 || runs[0].partner() == runs[4].partner() {
 		t.Fatal("expected two distinct installations")
 	}
+	if runs[0].marker == RunsFor(InterruptedInvestigation(".."), Stub{}, "", 1, nil)[0].marker {
+		t.Fatal("reused marker across batches")
+	}
 	for _, r := range runs {
+		if r.marker != runs[(r.Repeat-1)*4].marker {
+			t.Fatal("different evidence within repetition")
+		}
 		for i, step := range r.Case.Scenario.steps {
 			if strings.Contains(r.prompt(step), r.partner()) != (i == 0) {
 				t.Fatal("incident evidence in wrong step")
 			}
-			if r.Condition == HermaPassive && r.prompt(step) != (Run{Case: r.Case, Repeat: r.Repeat, Condition: Baseline}).prompt(step) {
+			if r.Condition == HermaPassive && r.prompt(step) != (Run{Case: r.Case, Repeat: r.Repeat, Condition: Baseline, marker: r.marker}).prompt(step) {
 				t.Fatal("passive prompts differ")
 			}
 		}

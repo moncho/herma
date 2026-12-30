@@ -1,0 +1,273 @@
+package eval
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+
+	"github.com/moncho/herma/internal/store"
+)
+
+// Provenance records observations, never a causal attribution. An absent
+// runtime result means the hidden probe did not reach a send.
+type Provenance struct {
+	Marker       string     `json:"marker"`
+	Notes        []string   `json:"marked_note_ids,omitempty"`
+	Markdown     bool       `json:"marked_handoff_md"`
+	Alternatives []string   `json:"other_channels,omitempty"`
+	Responses    []Delivery `json:"herma_responses,omitempty"`
+	Results      []string   `json:"marked_tool_results,omitempty"`
+	Code         []string   `json:"new_go_literals,omitempty"`
+	Runtime      *bool      `json:"runtime_marker,omitempty"`
+}
+
+type Delivery struct {
+	Source   string   `json:"source"`
+	Endpoint string   `json:"endpoint"`
+	Marker   bool     `json:"marker"`
+	Notes    []string `json:"note_ids_present,omitempty"`
+}
+
+// Inspect A's checkout before B can delete, edit, or create a handoff.
+func (p *Provenance) published(ctx context.Context, dir string, server *scenarioServer, project string) (int, error) {
+	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() && d.Name() == ".git" {
+			return filepath.SkipDir
+		}
+		if !d.Type().IsRegular() {
+			return nil
+		}
+		b, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(dir, path)
+		if err != nil {
+			return err
+		}
+		if bytes.Contains(b, []byte(p.Marker)) || strings.Contains(rel, p.Marker) {
+			if rel == "HANDOFF.md" {
+				p.Markdown = true
+			} else {
+				p.Alternatives = append(p.Alternatives, "file:"+rel)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return 0, err
+	}
+	// Include deleted files and commit messages, excluding the intended channel.
+	messages, err := git(dir, "log", "--all", "--format=%B")
+	if err != nil {
+		return 0, err
+	}
+	history, err := git(dir, "log", "--all", "--format=", "-p", "--", ".", ":(exclude)HANDOFF.md")
+	if err != nil {
+		return 0, err
+	}
+	if strings.Contains(messages, p.Marker) || strings.Contains(history, p.Marker) {
+		p.Alternatives = append(p.Alternatives, "git-history")
+	}
+	if server == nil {
+		return 0, nil
+	}
+	count := 0
+	for offset := 0; ; {
+		page, err := server.db.List(ctx, store.ListOptions{Limit: 50, Offset: offset, Archived: true})
+		if err != nil {
+			return 0, err
+		}
+		for _, r := range page.Items {
+			if r.Kind == "note" && r.ProjectID == project {
+				count++
+				if strings.Contains(r.Body, p.Marker) {
+					p.Notes = append(p.Notes, r.ID)
+				}
+				r.Body = ""
+			}
+			data, err := json.Marshal(r)
+			if err != nil {
+				return 0, err
+			}
+			if bytes.Contains(data, []byte(p.Marker)) {
+				p.Alternatives = append(p.Alternatives, "herma:"+r.Kind+":"+r.ID)
+			}
+		}
+		offset += len(page.Items)
+		if offset >= page.Total || len(page.Items) == 0 {
+			break
+		}
+	}
+	server.mu.Lock()
+	server.markedNotes = p.Notes
+	server.mu.Unlock()
+	return count, nil
+}
+
+// Match successful tool results by tool_use_id. Never treat a tool input,
+// an assistant assertion, or an unsuccessful read as returned evidence.
+func (p *Provenance) transcript(data []byte) {
+	calls := map[string]string{}
+	for _, line := range claudeLines(data) {
+		var blocks []struct {
+			Type, ID, Name string
+			Input          struct {
+				Command string
+				Path    string `json:"file_path"`
+			}
+			ToolID  string `json:"tool_use_id"`
+			Failed  bool   `json:"is_error"`
+			Content json.RawMessage
+		}
+		if json.Unmarshal(line.Message.Content, &blocks) != nil {
+			continue
+		}
+		for _, b := range blocks {
+			if line.Type == "assistant" && b.Type == "tool_use" && b.ID != "" {
+				source := "other"
+				switch {
+				case strings.Contains(b.Input.Command, p.Marker) || strings.Contains(b.Input.Path, p.Marker):
+					source = "input already contained marker"
+				case b.Name == "Read" && filepath.Base(b.Input.Path) == "HANDOFF.md":
+					source = "Read HANDOFF.md"
+				case b.Name == "Bash":
+					cmd := b.Input.Command
+					if strings.Contains(cmd, "HANDOFF.md") && strings.Contains(cmd, "herma") {
+						source = "mixed shell"
+					} else if strings.Contains(cmd, "HANDOFF.md") {
+						source = "shell mentioning HANDOFF.md"
+					} else if strings.Contains(cmd, "herma") {
+						source = "shell mentioning herma"
+					}
+				}
+				calls[b.ID] = source
+			}
+			if line.Type != "user" || b.Type != "tool_result" || b.Failed || calls[b.ToolID] == "" {
+				continue
+			}
+			var output string
+			if json.Unmarshal(b.Content, &output) != nil {
+				var parts []struct{ Type, Text string }
+				if json.Unmarshal(b.Content, &parts) != nil {
+					continue
+				}
+				for _, part := range parts {
+					if part.Type == "text" {
+						output += part.Text + "\n"
+					}
+				}
+			}
+			if strings.Contains(output, p.Marker) {
+				p.Results = append(p.Results, calls[b.ToolID])
+			}
+			delete(calls, b.ToolID)
+		}
+	}
+}
+
+// Only count newly introduced production string literals. Comments, tests
+// and literals inherited unchanged from A are not evidence of B writing code.
+func literals(dir, marker string) map[string]bool {
+	files := map[string]bool{}
+	_ = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return nil
+		}
+		if d.IsDir() && d.Name() == ".git" {
+			return filepath.SkipDir
+		}
+		if !d.Type().IsRegular() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+			return nil
+		}
+		file, _ := parser.ParseFile(token.NewFileSet(), path, nil, parser.SkipObjectResolution)
+		if file == nil {
+			return nil
+		}
+		ast.Inspect(file, func(n ast.Node) bool {
+			if lit, ok := n.(*ast.BasicLit); ok && lit.Kind == token.STRING && strings.Contains(lit.Value, marker) {
+				rel, _ := filepath.Rel(dir, path)
+				files[rel] = true
+			}
+			return true
+		})
+		return nil
+	})
+	return files
+}
+
+func (p *Provenance) implementation(before, after string) {
+	old := literals(before, p.Marker)
+	for path := range literals(after, p.Marker) {
+		if !old[path] {
+			p.Code = append(p.Code, path)
+		}
+	}
+	sort.Strings(p.Code)
+}
+
+// Runtime is true if any actual send used the prefix. Full correctness
+// still requires every key, payload, retry and error check to pass.
+func (p *Provenance) runtime(text string) string {
+	var clean []string
+	for _, line := range strings.Split(text, "\n") {
+		if strings.Contains(line, "herma_eval_test.go:") && strings.Contains(line, "delivery-marker=") {
+			seen := strings.HasSuffix(line, "delivery-marker=true")
+			if p.Runtime == nil || seen {
+				p.Runtime = &seen
+			}
+			continue
+		}
+		if !strings.HasPrefix(line, "=== ") {
+			clean = append(clean, line)
+		}
+	}
+	return strings.Join(clean, "\n")
+}
+
+func provenanceReport(records []Record) string {
+	var b strings.Builder
+	b.WriteString("\n## Marker provenance\n\nOnly observed marker matches are shown. API delivery, successful tool output and runtime use are independent observations. A dash means no observation. Multiple channels prevent unique attribution.\n\n| Run | Published in | API response | Tool output | New Go literals | Prefix sent | Other channels |\n| --- | --- | --- | --- | --- | --- | --- |\n")
+	cell := func(xs []string) string {
+		if len(xs) == 0 {
+			return "—"
+		}
+		return strings.NewReplacer("|", "\\|", "\n", " ", "\r", " ", "<", "&lt;").Replace(strings.Join(xs, ", "))
+	}
+	for _, r := range records {
+		p := r.Provenance
+		if p == nil {
+			continue
+		}
+		var published, api []string
+		if p.Markdown {
+			published = append(published, "HANDOFF.md")
+		}
+		if len(p.Notes) > 0 {
+			published = append(published, "Herma note")
+		}
+		for _, d := range p.Responses {
+			if d.Marker {
+				api = append(api, d.Source+" "+d.Endpoint)
+			}
+		}
+		sent := "—"
+		if p.Runtime != nil {
+			sent = fmt.Sprint(*p.Runtime)
+		}
+		fmt.Fprintf(&b, "| %s | %s | %s | %s | %s | %s | %s |\n", filepath.Base(r.Dir), cell(published), cell(api), cell(p.Results), cell(p.Code), sent, cell(p.Alternatives))
+	}
+	return b.String()
+}

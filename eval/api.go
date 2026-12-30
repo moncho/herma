@@ -33,10 +33,10 @@ func runHidden(dir, hiddenTest, pattern string) (string, error) {
 	if err != nil {
 		return "hidden test: " + err.Error(), err
 	}
-	return runHiddenSource(dir, src, pattern)
+	return runHiddenSource(dir, src, pattern, false)
 }
 
-func runHiddenSource(dir string, src []byte, pattern string) (string, error) {
+func runHiddenSource(dir string, src []byte, pattern string, verbose bool) (string, error) {
 	dst := filepath.Join(dir, "herma_eval_test.go")
 	if err := os.WriteFile(dst, src, 0o644); err != nil {
 		return "hidden test: " + err.Error(), err
@@ -44,7 +44,11 @@ func runHiddenSource(dir string, src []byte, pattern string) (string, error) {
 	defer os.Remove(dst)
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "go", "test", "-count=1", "-run", pattern, ".")
+	args := []string{"test", "-count=1", "-run", pattern}
+	if verbose {
+		args = append(args, "-v")
+	}
+	cmd := exec.CommandContext(ctx, "go", append(args, ".")...)
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), "GOTOOLCHAIN=local", "GOFLAGS=-mod=mod")
 	out, err := cmd.CombinedOutput()
