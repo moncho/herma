@@ -232,7 +232,7 @@ func TestRunFolderIsPhysical(t *testing.T) {
 	}
 	token := filepath.Join(t.TempDir(), "token")
 	write(t, token, "secret-token\n")
-	rec := RunOne(context.Background(), link, principles, Run{Case: commitCase(t), Agent: physicalPaths{Claude{TokenFile: token, Home: filepath.Dir(real)}}, With: false, Repeat: 1}, time.Minute)
+	rec := RunOne(context.Background(), link, principles, Run{Case: commitCase(t), Agent: physicalPaths{Claude{TokenFile: token}}, With: false, Repeat: 1}, time.Minute)
 	if !strings.HasPrefix(rec.Dir, real+string(filepath.Separator)) {
 		t.Errorf("run folder %s is not under the physical work folder %s", rec.Dir, real)
 	}

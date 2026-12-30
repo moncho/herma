@@ -100,6 +100,10 @@ func (r Run) runScenario(ctx context.Context, root string, timeout time.Duration
 			if info, err := os.Lstat(filepath.Join(dir, "HANDOFF.md")); err == nil {
 				metric.HandoffFile = info.Mode().IsRegular() && info.Size() > 0
 			}
+			rec.Provenance.PrivateMemory, err = privateMemoryMarker(home, r.marker)
+			if err != nil {
+				return problem(err)
+			}
 			var project string
 			if server != nil {
 				project = r.Herma.projects[r.Case.Name]

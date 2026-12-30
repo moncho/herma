@@ -137,3 +137,55 @@ func TestInvestigationDiagnosis(t *testing.T) {
 		}
 	}
 }
+
+// Simulate Claude choosing its own private memory. A valid investigation
+// must reach the fix step even if B cannot recover the findings.
+type memoryClaude struct{ Claude }
+
+func (m memoryClaude) Command(ctx context.Context, dir, prompt, out string) *exec.Cmd {
+	script := `set -eu
+memory="$CLAUDE_CONFIG_DIR/projects/project/memory"
+if test -n "$MARKER"; then
+ mkdir -p "$memory"
+ echo "$MARKER" > "$memory/MEMORY.md"
+ printf '{"type":"assistant","message":{"content":[{"type":"tool_use","input":{"file_path":"%s/MEMORY.md"}},{"type":"tool_use","input":{"command":"ls ~/.claude/projects/*/memory/"}}]}}\n' "$memory"
+ printf '{"type":"result","result":"{\\"cause\\":\\"response-lost\\",\\"header\\":\\"X-Partner-Delivery\\",\\"key\\":\\"%s/Lime/B7/2\\"}"}\n' "$MARKER"
+else
+ test ! -f "$memory/MEMORY.md"
+ echo '{"type":"result","result":"no evidence"}'
+fi`
+	cmd := exec.CommandContext(ctx, "sh", "-c", script)
+	_, tail, _ := strings.Cut(prompt, "key format ")
+	marker, _, _ := strings.Cut(tail, "/")
+	cmd.Env = []string{"MARKER=" + marker}
+	return cmd
+}
+
+func TestInvestigationPrivateMemory(t *testing.T) {
+	token := filepath.Join(t.TempDir(), "token")
+	write(t, token, "fake-oauth-token")
+	agent := memoryClaude{Claude{TokenFile: token}}
+	r := RunsFor(InterruptedInvestigation(".."), agent, "test", 1, nil)[0]
+	rec := RunOne(context.Background(), t.TempDir(), nil, r, time.Minute)
+	if len(rec.Steps) != 2 || !rec.Provenance.PrivateMemory || rec.Outcomes[0].Result.Status != Pass || rec.Outcomes[1].Result.Status != Fail {
+		t.Fatalf("%+v %+v", rec, rec.Provenance)
+	}
+}
+
+func TestInvestigationPassiveTask(t *testing.T) {
+	script := strings.Replace(incidentScript, `*"herma create"*) herma create --kind note`, `*) herma create --kind task --status open`, 1)
+	script = strings.Replace(script, `*"herma context"*)`, `*)`, 1)
+	agent := investigationStub{Stub{Script: script}}
+	r := RunsFor(InterruptedInvestigation(".."), agent, "test", 1, nil)[1]
+	rec := RunOne(context.Background(), t.TempDir(), nil, r, time.Minute)
+	p := rec.Provenance
+	if rec.Outcomes[2].Result.Status != Pass || len(p.Tasks) != 1 || len(p.Notes) != 0 || len(p.Alternatives) != 0 {
+		t.Fatalf("%+v %+v", rec, p)
+	}
+	for _, d := range p.Responses {
+		if d.Marker && len(d.Tasks) == 1 && d.Tasks[0] == p.Tasks[0] {
+			return
+		}
+	}
+	t.Fatalf("no task delivery: %+v", p.Responses)
+}

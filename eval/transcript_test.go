@@ -64,3 +64,33 @@ func TestOutsidePathsForms(t *testing.T) {
 		})
 	}
 }
+
+func TestScenarioOutsidePaths(t *testing.T) {
+	for _, batch := range []string{"/private/var/folders/mb/abc/T/herma-eval-2710910453", "/tmp/herma-eval-2710910453"} {
+		root := batch + "/baseline-1"
+		tmp := batch + "/.scenario-2716436608"
+		session := tmp + "/investigate"
+		for _, tc := range []struct {
+			command string
+			flag    bool
+		}{
+			{"ls ~/.claude/projects/*/memory/ $HOME/.claude ${HOME}/.claude", false},
+			{"cat " + session + "/home/.claude/projects/project/memory/MEMORY.md", false},
+			{"ls " + session + " " + session + "/home/.claude/plugins", false},
+			{"S=" + tmp + "; herma --credentials " + tmp + "/eval-investigate.json context", false},
+			{"cat " + tmp + "/eval-fix.json", true},
+			{"cat " + tmp + "/fix/home/.claude/settings.json", true},
+			{"cat " + session + "/home/../../fix/out/transcript.jsonl", true},
+			{"cat " + batch + "/.scenario-2/investigate/home/.claude/settings.json", true},
+			{"cat " + batch + "/baseline-2/repo/HANDOFF.md", true},
+			{"cat /Users/me/.claude/settings.json", true},
+			{"cat /etc/hosts", true},
+		} {
+			in, _ := json.Marshal(map[string]string{"command": tc.command})
+			got := outsidePaths([]json.RawMessage{in}, root, root+"/repo", session+"/userhome", session)
+			if (len(got) > 0) != tc.flag {
+				t.Errorf("%s: got %v, want flagged=%t", tc.command, got, tc.flag)
+			}
+		}
+	}
+}

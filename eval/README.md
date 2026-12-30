@@ -18,8 +18,12 @@ Claude needs a subscription token from `claude setup-token` in
 any repository and are moved, without credentials, to `eval/runs/<batch>/`
 with `results.jsonl` and `report.md`.
 
-Claude runs with permissions bypassed and no sandbox; a run whose tool calls
-name a path under your home folder outside the run folder is marked invalid.
+Claude runs with permissions bypassed and no sandbox. The runner checks
+paths named in tool inputs after each session. It resolves ~ and $HOME
+against the temporary HOME and recognizes the current step's config home
+and Herma client paths. Explicit paths to another step's home, another
+run, or the user's actual home can invalidate the run. This heuristic
+does not enforce filesystem isolation or prove that a read or write succeeded.
 Codex runs in its workspace-write sandbox, with the run's `.git` writable.
 
 ## Cases with knowledge
@@ -130,11 +134,15 @@ The Markdown report shows observed matches per run. In results.jsonl, inspect
 `provenance` for the underlying observations.
 
 - **Publication.** Before the fix session starts, the runner looks for the
-  prefix in project note bodies and HANDOFF.md. It also checks other working
+  prefix in project note and task bodies and HANDOFF.md. Claude project
+  memory in the investigator's two temporary home locations is checked
+  separately. A match appears as Claude memory (private). The runner
+  passes no private memory to the next session. This tests handoff across
+  independent homes, not continuity within a single Claude profile. It also checks other working
   files (including source comments), reachable Git messages and patches,
   and other Herma record content. It lists alternate paths or record IDs.
 - **Delivery.** Successful Herma GETs made with the fix identity record the
-  endpoint, hook or client origin, matching note IDs present and whether the
+  endpoint, hook or client origin, matching note and task IDs present and whether the
   response contained the prefix. IDs and markers can occur in different
   parts of one response. No raw HTTP body is saved. The hook's index alone
   normally omits note bodies.

@@ -25,6 +25,7 @@ type scenarioServer struct {
 	metrics     []Coordination
 	responses   []Delivery
 	markedNotes []string
+	markedTasks []string
 }
 
 func (s *scenarioServer) counts(i int) *Coordination {
@@ -101,6 +102,11 @@ func startScenarioServer(ctx context.Context, tmp, module string, c Case, marker
 				for _, id := range s.markedNotes {
 					if bytes.Contains(rr.Body.Bytes(), []byte(id)) {
 						d.Notes = append(d.Notes, id)
+					}
+				}
+				for _, id := range s.markedTasks {
+					if bytes.Contains(rr.Body.Bytes(), []byte(id)) {
+						d.Tasks = append(d.Tasks, id)
 					}
 				}
 				s.responses = append(s.responses, d)

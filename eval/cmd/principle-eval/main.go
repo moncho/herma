@@ -109,7 +109,7 @@ func run() error {
 				return fmt.Errorf("-claude-model is required")
 			}
 			for _, model := range strings.Split(*claudeModel, ",") {
-				agents = append(agents, agentModel{eval.Claude{Model: model, TokenFile: *tokenFile, Home: home}, model})
+				agents = append(agents, agentModel{eval.Claude{Model: model, TokenFile: *tokenFile}, model})
 			}
 			stamp.ClaudeVersion, stamp.ClaudeModel = version("claude"), *claudeModel
 		case "codex":

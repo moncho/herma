@@ -28,7 +28,7 @@ type Agent interface {
 }
 
 // Claude runs claude -p with a fresh config folder and a subscription token.
-type Claude struct{ Model, TokenFile, Home string }
+type Claude struct{ Model, TokenFile string }
 
 func (Claude) Name() string { return "claude" }
 
@@ -72,7 +72,8 @@ func (Claude) Final(out string) string {
 
 func (c Claude) Outside(out, dir string) []string {
 	b, _ := os.ReadFile(filepath.Join(out, "transcript.jsonl"))
-	return OutsidePaths(ClaudeToolInputs(b), filepath.Dir(dir), dir, c.Home)
+	session := filepath.Dir(out)
+	return outsidePaths(ClaudeToolInputs(b), filepath.Dir(dir), dir, filepath.Join(session, "userhome"), session)
 }
 
 // Codex runs codex exec in its workspace-write sandbox with a fresh home.
