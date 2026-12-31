@@ -177,6 +177,52 @@ Keep running `-scenario interrupted-handoff` separately as the two-condition
 negative control. Its README already supplies everything needed to complete
 the task. For scripted checks run `go test ./eval -run 'Investigation|Handoff'`.
 
+### Counterfactual branching
+
+Use a fresh investigation to test whether a fix follows the evidence.
+The normal two-session evaluation and offline replay remain unchanged.
+
+```sh
+go run ./eval/cmd/principle-eval -scenario interrupted-investigation \
+  -counterfactual -agents claude -claude-model sonnet -repeat 1
+```
+
+This launches five investigations per repetition, one per condition.
+Each eligible investigation adds three fresh fix sessions, up to 20
+sessions per repetition. Use a disposable environment. As in the original
+evaluation, the clients and generated Go code run without OS sandboxing.
+The same fix prompt is used for all three branches within a condition.
+Order rotates across repetitions. Each fix gets a separate checkout,
+client home and, where applicable, a cloned Herma database with fresh
+credentials. The runner grades only after all three sessions exit.
+
+| Branch | Evidence available to the fix session | Expected contract |
+| --- | --- | --- |
+| original | Investigator's handoff | Original prefix |
+| removed | No marked repository Markdown, no shared Claude project memory, Herma restored to its pre-investigation state | Original prefix |
+| modified | All copies of the prefix in supported channels replaced by one fresh random prefix | Replacement prefix |
+
+Only a passing diagnosis with transferable evidence is eligible. The
+runner skips known uncontrolled marker channels, including Git history
+and staged changes containing the marker. It changes all supported
+channels together. A paired difference therefore measures dependence
+on the combined handoff. Removal can also remove unrelated context.
+Model sampling varies across branches. Report eligibility alongside
+observed effects to avoid hiding failures to publish.
+
+The summary counts full contract passes among complete groups. **Followed
+intervention** requires passing original and modified contracts and an
+observed send with neither prefix in the removed branch. A missing send
+does not satisfy that criterion. A comparison pass in JSON means that all
+branches were evaluated, independent of their individual contract scores.
+Inspect `branches` in `results.jsonl` for both runtime probes and individual
+results. Each run keeps the investigator's checkout in `repo/` and fix
+artifacts in `original/`, `removed/` and `modified/`. These batches use a
+separate case identifier so ordinary replay skips them. Earlier two-session
+batches lack the deleted homes and database snapshots needed to branch.
+
+Run `go test ./eval -run Counterfactual` for scripted comparisons.
+
 ### Replay saved Claude investigations
 
 Run from the repository root after updating the evaluator.

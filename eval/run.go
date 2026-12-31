@@ -17,14 +17,15 @@ import (
 // with, so a batch can run one tool on several. Herma is the batch's herma
 // server, needed only by cases with knowledge.
 type Run struct {
-	marker    string
-	Condition Condition
-	Case      Case
-	Agent     Agent
-	Model     string
-	With      bool
-	Repeat    int
-	Herma     *Herma
+	Counterfactual bool
+	marker         string
+	Condition      Condition
+	Case           Case
+	Agent          Agent
+	Model          string
+	With           bool
+	Repeat         int
+	Herma          *Herma
 }
 
 // Knower is an agent that can be given herma's session hook, and so can run
@@ -37,17 +38,18 @@ type Knower interface {
 
 // Record is what one run produced.
 type Record struct {
-	Provenance *Provenance  `json:"provenance,omitempty"`
-	Condition  Condition    `json:"condition,omitempty"`
-	Case       string       `json:"case"`
-	Agent      string       `json:"agent"`
-	Model      string       `json:"model,omitempty"`
-	With       bool         `json:"with"`
-	Repeat     int          `json:"repeat"`
-	Dir        string       `json:"dir"`
-	Outcomes   []Outcome    `json:"outcomes"`
-	Steps      []StepRecord `json:"steps,omitempty"`
-	Seconds    float64      `json:"seconds"`
+	Branches   []BranchResult `json:"branches,omitempty"`
+	Provenance *Provenance    `json:"provenance,omitempty"`
+	Condition  Condition      `json:"condition,omitempty"`
+	Case       string         `json:"case"`
+	Agent      string         `json:"agent"`
+	Model      string         `json:"model,omitempty"`
+	With       bool           `json:"with"`
+	Repeat     int            `json:"repeat"`
+	Dir        string         `json:"dir"`
+	Outcomes   []Outcome      `json:"outcomes"`
+	Steps      []StepRecord   `json:"steps,omitempty"`
+	Seconds    float64        `json:"seconds"`
 }
 
 func (r Run) id() string {
@@ -93,16 +95,28 @@ func RunOne(ctx context.Context, work string, principles []byte, r Run, timeout 
 			rec.Outcomes = all(Result{Error, "scrub: " + err.Error()})
 		}
 		// Error reasons, including agent stderr, are written outside the run folder.
-		for i := range rec.Outcomes {
-			reason := &rec.Outcomes[i].Result.Reason
+		redact := func(reason *string) {
 			for _, secret := range secrets {
 				if secret != "" {
 					*reason = strings.ReplaceAll(*reason, secret, "[REDACTED]")
 				}
 			}
 		}
+		for i := range rec.Outcomes {
+			redact(&rec.Outcomes[i].Result.Reason)
+		}
+		for i := range rec.Branches {
+			redact(&rec.Branches[i].Result.Reason)
+		}
 		rec.Seconds = time.Since(start).Seconds()
 	}()
+	if r.Counterfactual {
+		rec.Case = "counterfactual-investigation"
+		if r.Case.Name != "interrupted-investigation" || r.Case.Scenario == nil {
+			rec.Outcomes = all(invalid("branching requires interrupted-investigation"))
+			return rec
+		}
+	}
 	if r.Case.Scenario != nil {
 		return r.runScenario(ctx, root, timeout, rec, &secrets)
 	}
