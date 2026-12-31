@@ -29,11 +29,9 @@ func main() {
 }
 
 func run() error {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return err
-	}
+	home, homeErr := os.UserHomeDir()
 	var (
+		replay      = flag.String("replay", "", "reprocess a saved Claude investigation batch directory or latest under -out")
 		scenario    = flag.String("scenario", "", "interrupted-handoff or interrupted-investigation")
 		casesDir    = flag.String("cases", "eval/cases", "cases folder")
 		outDir      = flag.String("out", "eval/runs", "where batches are kept")
@@ -51,6 +49,30 @@ func run() error {
 		stubScript  = flag.String("stub-script", "", "shell script the stub agent runs (dry runs)")
 	)
 	flag.Parse()
+	if *replay != "" {
+		if flag.NArg() != 0 || *scenario != "" || *principlesF != "" || *only != "" {
+			return fmt.Errorf("use -replay with a batch directory or latest, without case selection")
+		}
+		batch := *replay
+		if batch == "latest" {
+			var err error
+			batch, err = eval.LatestInvestigation(*outDir)
+			if err != nil {
+				return err
+			}
+		}
+		dest, err := eval.ReplayInvestigation(batch)
+		if err != nil {
+			return err
+		}
+		fmt.Println(filepath.Join(dest, "provenance.md"))
+		fmt.Println(filepath.Join(dest, "changes.txt"))
+		return nil
+	}
+	if homeErr != nil {
+		return homeErr
+	}
+	var err error
 	var principles []byte
 	var cases []eval.Case
 	if *parallel < 1 || *repeat < 1 || *timeout <= 0 {

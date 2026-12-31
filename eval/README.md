@@ -177,6 +177,37 @@ Keep running `-scenario interrupted-handoff` separately as the two-condition
 negative control. Its README already supplies everything needed to complete
 the task. For scripted checks run `go test ./eval -run 'Investigation|Handoff'`.
 
+### Replay saved Claude investigations
+
+Run from the repository root after updating the evaluator.
+
+```sh
+go run ./eval/cmd/principle-eval -replay latest
+```
+
+This selects the newest timestamped Claude investigation in `eval/runs`,
+skipping negative controls. Use `-out DIR` to search another batch root,
+or replace `latest` with an explicit batch directory such as
+`eval/runs/20261230T230000Z`. No client, credentials, Herma server or
+hidden tests are needed. Replay never executes commands in transcripts.
+
+Keep the complete batch together. Replay reads `results.jsonl`, each
+run's `out/fix/transcript.jsonl` and the investigator's `investigate/`
+snapshot for older Markdown observations. It requires completed Claude
+investigations with marker evidence. A missing transcript or malformed
+record stops replay before it writes reports.
+
+Each invocation prints paths to two files in a fresh `replay-*` directory
+inside the batch. `provenance.md` shows current marker and shared-memory
+tables. `changes.txt` compares the original and updated tool labels.
+Original files, scores, API evidence and runtime measurements stay intact.
+
+Temporary client homes have already been deleted. Replay retains the saved
+read flags and cross-checks marked direct reads against their original
+position in the list of successful marker-bearing results and the memory
+path in the transcript. A mismatch produces a warning and limits attribution.
+Replay cannot recover missing file contents or prove automatic loading.
+
 ### Reading marker provenance
 
 Each investigation repetition draws a fresh random partner prefix shared

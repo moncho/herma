@@ -184,12 +184,22 @@ func (p *Provenance) shellSource(cmd string) string {
 // Match successful tool results by tool_use_id. Never treat a tool input,
 // an assistant assertion, or an unsuccessful read as returned evidence.
 func (p *Provenance) transcript(data []byte) {
+	p.observeTranscript(data, nil)
+}
+
+// Replay can cross-check marked direct reads against the original ordered
+// observations. The temporary client home no longer exists.
+func (p *Provenance) observeTranscript(data []byte, replay *replayEvidence) bool {
 	calls := map[string]string{}
 	reads := map[string]string{}
+	complete := false
 	lines, valid := parseClaudeLines(data)
 	for _, line := range lines {
-		if p.Shared != nil && line.Type == "result" {
-			p.Shared.complete = valid
+		if line.Type == "result" {
+			complete = valid
+			if p.Shared != nil {
+				p.Shared.complete = valid
+			}
 		}
 		var blocks []struct {
 			Type, ID, Name string
@@ -220,7 +230,9 @@ func (p *Provenance) transcript(data []byte) {
 					source = p.shellSource(b.Input.Command)
 				}
 				if p.Shared != nil && source != "input already contained marker" {
-					if path := p.Shared.readPath(b.Name, b.Input.Path, b.Input.Command); path != "" {
+					if replay != nil {
+						reads[b.ID] = p.Shared.directPath(b.Name, b.Input.Path, b.Input.Command)
+					} else if path := p.Shared.readPath(b.Name, b.Input.Path, b.Input.Command); path != "" {
 						reads[b.ID] = path
 						source = "Read Claude memory"
 					}
@@ -259,7 +271,9 @@ func (p *Provenance) transcript(data []byte) {
 				}
 			}
 			marked := strings.Contains(output, p.Marker)
-			if path != "" {
+			if replay != nil && marked && replay.confirm(p, path) {
+				source = "Read Claude memory"
+			} else if replay == nil && path != "" {
 				m := p.Shared
 				if path == m.indexPath {
 					m.IndexRead = true
@@ -283,6 +297,7 @@ func (p *Provenance) transcript(data []byte) {
 	if p.Shared != nil && len(calls) > 0 {
 		p.Shared.uncertain = true
 	}
+	return complete && len(calls) == 0
 }
 
 // Only count newly introduced production string literals. Comments, tests

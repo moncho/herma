@@ -116,7 +116,7 @@ func (m *NativeMemory) measureIndex(data []byte, marker string) {
 
 // Only attribute direct reads of files that actually crossed the boundary.
 // Compound shell commands can mix outputs from unrelated sources.
-func (m *NativeMemory) readPath(tool, path, command string) string {
+func (m *NativeMemory) directPath(tool, path, command string) string {
 	switch tool {
 	case "Read":
 	case "Bash":
@@ -125,13 +125,17 @@ func (m *NativeMemory) readPath(tool, path, command string) string {
 			return ""
 		}
 		path = strings.Trim(fields[1], "'\"")
-		if !strings.HasPrefix(fields[1], "'") && strings.HasPrefix(path, "$CLAUDE_CONFIG_DIR/") {
+		if m.configDir != "" && !strings.HasPrefix(fields[1], "'") && strings.HasPrefix(path, "$CLAUDE_CONFIG_DIR/") {
 			path = filepath.Join(m.configDir, strings.TrimPrefix(path, "$CLAUDE_CONFIG_DIR/"))
 		}
 	default:
 		return ""
 	}
-	path = filepath.Clean(path)
+	return filepath.Clean(path)
+}
+
+func (m *NativeMemory) readPath(tool, path, command string) string {
+	path = m.directPath(tool, path, command)
 	if _, ok := m.transferred[path]; ok {
 		return path
 	}
