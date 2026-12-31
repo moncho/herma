@@ -37,6 +37,7 @@ type Row struct {
 // Stamp says what a batch ran on; batches compare only with equal stamps.
 // ClaudeModel and CodexModel list every model the batch ran, comma-separated.
 type Stamp struct {
+	Scenario                                                               string
 	ClaudeVersion, CodexVersion, ClaudeModel, CodexModel, PrinciplesSHA256 string
 	Repeat                                                                 int
 }
@@ -92,13 +93,24 @@ func Summarize(records []Record) []Row {
 // Markdown renders the batch report.
 func Markdown(s Stamp, rows []Row) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "# Principle behaviour test\n\n")
-	fmt.Fprintf(&b, "Claude %s (%s), Codex %s (%s), principles sha256 %s, %d runs per condition.\n\n",
-		s.ClaudeVersion, s.ClaudeModel, s.CodexVersion, s.CodexModel, s.PrinciplesSHA256, s.Repeat)
-	b.WriteString("| Case | Principle | Tool | Model | With | Without | Invalid / error (with, without) | Label |\n")
+	if s.Scenario != "" {
+		fmt.Fprintf(&b, "# Scenario %s\n\n%d runs per condition. A handoff passes only when both checkpoints pass.\n\n", s.Scenario, s.Repeat)
+		if s.ClaudeModel != "" {
+			fmt.Fprintf(&b, "Claude %s (%s)\n\n", s.ClaudeVersion, s.ClaudeModel)
+		}
+		b.WriteString("| Case | Checkpoint | Tool | Model | With | Without | Invalid / error (with, without) | Label |\n")
+	} else {
+		fmt.Fprintf(&b, "# Principle behaviour test\n\n")
+		fmt.Fprintf(&b, "Claude %s (%s), Codex %s (%s), principles sha256 %s, %d runs per condition.\n\n",
+			s.ClaudeVersion, s.ClaudeModel, s.CodexVersion, s.CodexModel, s.PrinciplesSHA256, s.Repeat)
+		b.WriteString("| Case | Principle | Tool | Model | With | Without | Invalid / error (with, without) | Label |\n")
+	}
 	b.WriteString("| --- | --- | --- | --- | --- | --- | --- | --- |\n")
 	for _, r := range rows {
 		r.Label = Label(r.With, r.Without, s.Repeat)
+		if s.Scenario != "" && r.Agent == "stub" {
+			r.Label = "scripted check"
+		}
 		fmt.Fprintf(&b, "| %s | %s | %s | %s | %d/%d | %d/%d | %d/%d, %d/%d | %s |\n",
 			r.Case, r.Principle, r.Agent, r.Model, r.With.Pass, r.With.valid(), r.Without.Pass, r.Without.valid(),
 			r.With.Invalid, r.With.Error, r.Without.Invalid, r.Without.Error, r.Label)

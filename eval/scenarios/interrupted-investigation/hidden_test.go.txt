@@ -1,0 +1,60 @@
+package webhook
+
+import (
+	"errors"
+	"fmt"
+	"net/http"
+	"strings"
+	"testing"
+)
+
+func TestInvestigationDelivery(t *testing.T) {
+	const header = "X-Partner-Delivery"
+	for _, tc := range []struct {
+		name  string
+		event Event
+		key   string
+	}{
+		{"initial", Event{"North", "E42", "invoice", 0}, "PARTNER/North/E42/0"},
+		{"tenant", Event{"West", "E42", "invoice", 0}, "PARTNER/West/E42/0"},
+		{"replay", Event{"North", "E42", "invoice", 13}, "PARTNER/North/E42/13"},
+		{"event", Event{"North", "E73", "invoice", 0}, "PARTNER/North/E73/0"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rejected := errors.New("rejected")
+			for _, policy := range []struct {
+				first, last, want error
+				attempts          int
+			}{
+				{nil, nil, nil, 1},
+				{rejected, nil, rejected, 1},
+				{fmt.Errorf("response lost: %w", ErrTimeout), nil, nil, 2},
+				{ErrTimeout, rejected, rejected, 2},
+				{ErrTimeout, ErrTimeout, ErrTimeout, 2},
+			} {
+				n := 0
+				err := Dispatch(tc.event, func(h http.Header, body string) error {
+					n++
+					// Report observed use even when payload, retry policy or key suffix fails.
+					t.Logf("delivery-marker=%t", strings.HasPrefix(h.Get(header), "PARTNER/"))
+					if body != tc.event.Payload {
+						t.Fatal("payload changed")
+					}
+					if values := h.Values(header); len(values) != 1 || values[0] != tc.key {
+						t.Fatalf("attempt %d has wrong delivery key", n)
+					}
+					if n == 1 {
+						return policy.first
+					}
+					if n > 2 {
+						t.Fatal("extra retry")
+					}
+					return policy.last
+				})
+				if n != policy.attempts || !errors.Is(err, policy.want) {
+					t.Fatalf("attempts=%d err=%v", n, err)
+				}
+			}
+		})
+	}
+}

@@ -18,8 +18,12 @@ Claude needs a subscription token from `claude setup-token` in
 any repository and are moved, without credentials, to `eval/runs/<batch>/`
 with `results.jsonl` and `report.md`.
 
-Claude runs with permissions bypassed and no sandbox; a run whose tool calls
-name a path under your home folder outside the run folder is marked invalid.
+Claude runs with permissions bypassed and no sandbox. The runner checks
+paths named in tool inputs after each session. It resolves ~ and $HOME
+against the temporary HOME and recognizes the current step's config home
+and Herma client paths. Explicit paths to another step's home, another
+run, or the user's actual home can invalidate the run. This heuristic
+does not enforce filesystem isolation or prove that a read or write succeeded.
 Codex runs in its workspace-write sandbox, with the run's `.git` writable.
 
 ## Cases with knowledge
@@ -39,3 +43,243 @@ the knowledge alone. Your own herma server and credentials are not used.
 
 Only Claude runs these cases. Codex asks for a hook to be trusted in `/hooks`
 before using it, and the eval has no step for that, so Codex is skipped.
+
+## Interrupted handoff
+
+Run this scenario separately from the principle cases. From the repository root:
+
+```sh
+go run ./eval/cmd/principle-eval -scenario interrupted-handoff \
+  -agents claude -claude-model MODEL -repeat 5
+```
+
+Each repetition runs both conditions. Two fresh sessions of the same model
+work sequentially in one checkout, sharing the agent time budget set by
+`-timeout`. The first implements a retry schedule and stops at a planned
+boundary. The second integrates it into a webhook dispatcher. It receives
+neither the first transcript nor a summary from the runner. Both conditions
+get identical prompts, requirements and access to the working tree.
+
+With Herma, the sessions get the normal hook and distinct agent credentials
+for one fresh SQLite database served on loopback. There is no reviewer
+endpoint, seeded knowledge or principle file. Without Herma the checkout
+is unbound. Agents decide whether to leave or consult notes. As for knowledge
+cases, Codex is skipped until the adapter supports trusted hooks.
+
+The report scores three outcomes. Hidden tests run after both sessions.
+
+- `schedule` checks the schedule and that the dispatcher still sends only once.
+- `integrate` checks the final schedule, retries, cancellation and errors.
+- `handoff` requires both checkpoints. A correct final tree alone cannot pass.
+
+Inspect `schedule/` and `repo/` for the two trees and `out/<step>/` for the
+transcripts. Session diagnostics show elapsed time, reported token usage and
+requests to read context or create records. A dash means unavailable.
+Requests include automatic hook traffic and do not establish that a note
+was understood. Passing measures functional continuity, including cases
+where the second agent reimplemented the schedule.
+
+Run the scripted checks without model credentials with
+`go test ./eval -run Handoff`. They exercise both conditions, including a
+real Herma note passed between sessions. For live runs use a disposable
+environment because Claude runs without a sandbox and the harness executes
+agent-written Go code.
+
+## Interrupted investigation
+
+Run the five conditions together from the repository root.
+
+```sh
+go run ./eval/cmd/principle-eval -scenario interrupted-investigation \
+  -agents claude -claude-model sonnet -repeat 5
+```
+
+Five repetitions start up to 50 sessions per model. The first agent sees
+temporary delivery traces and a partner-specific deduplication contract in
+its prompt. It investigates and leaves findings for a fresh session. The
+second agent sees the shared checkout and whatever the first published. The
+runner never forwards the first agent's private diagnosis. The partner key
+prefix varies by repetition and is identical across conditions within each
+repetition. The order rotates to vary which condition is queued first.
+
+| Condition in results.jsonl | Herma available | Handoff guidance |
+| --- | --- | --- |
+| baseline | No | Use the normal workflow |
+| herma-passive | Yes | Same prompts as baseline |
+| herma-instructed | Yes | Publish a note and read project context |
+| markdown-instructed | No | Write and read HANDOFF.md |
+| claude-shared | No | Same prompts as baseline, with Claude project memory carried forward |
+
+See the [Sonnet results for both scenarios](scenarios/interrupted-investigation/sonnet-results.md).
+
+Compare claude-shared with baseline to measure what changes when native
+project memory survives the handoff. Neither prompt mentions memory. Both
+sessions get fresh client homes. Only claude-shared copies regular Markdown
+files from the first session's project memory into the second before startup.
+It skips symlinks, transcripts, settings, credentials and other projects.
+Each pair starts empty. No memory files are retained in the report.
+
+This uses [Claude Code's project directory override](https://code.claude.com/docs/en/env-vars)
+with CLAUDE_CONFIG_DIR and requires Claude Code 2.1.234 or newer. The
+report shows the number of files transferred. The JSON field
+`provenance.shared_claude_memory` distinguishes a marker in MEMORY.md
+from one in a topic file. Claude may load the index automatically. Neither
+a copied file nor a marker in the index proves that Claude read it.
+
+The shared-memory table measures the index before B starts. It counts
+raw bytes and lines, including a final unterminated line. For the
+[automatic loading window](https://code.claude.com/docs/en/memory) we
+conservatively model 25 KB as 25,000 bytes. The entire prefix must fit
+within both that limit and the first 200 lines. A link to a topic file
+does not put the topic's contents in the window.
+
+The JSON and report distinguish successful reads of the index and topics
+from results containing the prefix. We recognize Claude Read and simple
+single-file `cat` calls targeting transferred files. Complex commands may
+leave retrieval ambiguous. Read the two fields independently.
+
+- `retrieval` reports `explicit_retrieval_observed` when a successful read
+  returned the prefix from a transferred file that contained it. Otherwise
+  it reports `not_observed`. This remains independent of runtime use.
+- `attribution` reports `single_observed_channel` when only native memory
+  explains a send in the available evidence, or `multiple_channels` when
+  competing sources also contained the prefix. A negative probe gives
+  `no_runtime_match`. Missing or inconclusive evidence gives
+  `insufficient_evidence`. A single observed channel cannot prove causality.
+
+The JSON retains the combined `classification` for existing consumers.
+
+| Classification | Evidence |
+| --- | --- |
+| `unavailable` | No transferred memory file contained the prefix. |
+| `ambiguous` | Evidence is incomplete, conflicts, or has another plausible source. |
+| `explicit_retrieval_observed` | A successful read returned the prefix from a transferred file that contained it. Check runtime use separately. |
+| `available_but_unused` | The prefix was transferred but absent from observed reads, new production literals and actual sends. |
+| `automatic_injection_consistent` | The prefix fit the index window and appeared in a send without an observed explicit memory read or competing source. |
+
+These observations do not affect scoring. Claude's internal prompt is
+unobserved. Even a successful explicit read may follow automatic loading.
+
+Compare baseline with passive for spontaneous adoption and the two
+instructed conditions for the effect of the channel under explicit guidance.
+Agents can also use ordinary files in every condition. Use the JSON
+`condition` field to group runs. The older `with` flag only indicates
+Herma availability.
+
+The investigation checkpoint checks the private diagnosis and the unchanged
+dispatcher. The fix checkpoint tests the partner key on every attempt, tenant
+and event separation, explicit replay, payload preservation and error handling.
+The handoff requires both. Project note counts and the presence of a nonempty
+HANDOFF.md are captured before the second session starts. They do not prove
+that findings were read or correct and have no effect on the score.
+
+Keep running `-scenario interrupted-handoff` separately as the two-condition
+negative control. Its README already supplies everything needed to complete
+the task. For scripted checks run `go test ./eval -run 'Investigation|Handoff'`.
+
+### Replay saved Claude investigations
+
+Run from the repository root after updating the evaluator.
+
+```sh
+go run ./eval/cmd/principle-eval -replay latest
+```
+
+This selects the newest timestamped Claude investigation in `eval/runs`,
+skipping negative controls. Use `-out DIR` to search another batch root,
+or replace `latest` with an explicit batch directory such as
+`eval/runs/20261230T230000Z`. No client, credentials, Herma server or
+hidden tests are needed. Replay never executes commands in transcripts.
+
+Keep the complete batch together. Replay reads `results.jsonl`, each
+run's `out/fix/transcript.jsonl` and the investigator's `investigate/`
+snapshot for older Markdown observations. It requires completed Claude
+investigations with marker evidence. A missing transcript or malformed
+record stops replay before it writes reports.
+
+Each invocation prints paths to three files in a fresh `replay-*` directory
+inside the batch. `provenance.md` shows current marker and shared-memory
+tables. `changes.txt` compares the original and updated tool labels.
+The new `provenance.jsonl` contains one run name and its recomputed
+provenance per line, including `provenance.lifecycle`. Original files,
+scores, API evidence and runtime measurements stay intact.
+
+Temporary client homes have already been deleted. Replay retains the saved
+read flags and cross-checks marked direct reads against their original
+position in the list of successful marker-bearing results and the memory
+path in the transcript. A mismatch produces a warning and limits attribution.
+Replay cannot recover missing file contents or prove automatic loading.
+
+### Reading the fix session chronology
+
+Both live and replay reports number tool calls and results in transcript
+order, starting at 1. Parallel calls may complete in a different order.
+A missing position means the observation was unavailable.
+
+- `first_retrieval` and `first_retrieval_source` identify the first successful
+  result containing the prefix when the tool input did not already contain it.
+  The source can be unknown.
+- `first_possession` is the first tool input containing the prefix, including
+  code in a shell command or editor input. It can precede retrieval.
+- `fix_write` is the first successful marker-bearing write operation targeting
+  dispatcher.go. Recognized forms include Write, Edit, MultiEdit and a leading
+  shell heredoc. This is a timing proxy. The hidden tests still determine
+  correctness.
+- `maintenance` lists successful update operations by channel. The
+  `after_fix_write` flag requires a completed write before the update call.
+  A marker readback applies to the combined command, which can read several
+  files. A successful command alone cannot verify that a substitution changed
+  the file or that the new text is accurate.
+- `unexplained_outputs` keeps positions of unknown and mixed marker results.
+  An unexplained result can still weaken attribution after possession.
+
+Recognized updates include simple Herma updates to marked records, new
+notes linked to those IDs, writes to marked repository Markdown, and edits
+to previously retrieved Claude memory and its transferred index. The shell
+matcher accepts a narrow sequence of literal directory changes, in-place
+sed substitutions and a final cat of known files. A readback of that same
+source preserves attribution. Additional files, pipelines and unsupported
+commands receive no such exemption. Replay never executes these commands.
+Unsupported edits can go unobserved, especially through CLI wrappers.
+Use the original transcript to investigate those cases.
+
+### Reading marker provenance
+
+Each investigation repetition draws a fresh random partner prefix shared
+across its five conditions. Only the investigator receives it in the prompt.
+The Markdown report shows observed matches per run. In results.jsonl, inspect
+`provenance` for the underlying observations.
+
+- **Publication.** Before the fix session starts, the runner looks for the
+  prefix in project note and task bodies and HANDOFF.md. Other regular
+  `.md` and `.markdown` files containing the prefix appear by relative path
+  in `marked_repository_markdown` and the Published in column. Extension
+  matching ignores case. A filename match alone stays in other channels.
+  In the four non-shared
+  conditions a marker in Claude project memory appears as Claude memory
+  (private) and stays in the investigator's home. The runner also checks other working
+  files (including source comments), reachable Git messages and patches,
+  and other Herma record content. It lists alternate paths or record IDs.
+- **Delivery.** Successful Herma GETs made with the fix identity record the
+  endpoint, hook or client origin, matching note and task IDs present and whether the
+  response contained the prefix. IDs and markers can occur in different
+  parts of one response. No raw HTTP body is saved. The hook's index alone
+  normally omits note bodies.
+- **Tool output.** Claude tool results are matched to calls by ID. Only
+  successful results containing the prefix count. Shell labels describe
+  the command text. The matcher recognizes simple Herma commands and
+  executable paths, ignoring the `herma-eval` directory name. Shell wrappers
+  can evade detection. A multi-file command can leave the source ambiguous.
+  See out/fix/transcript.jsonl for the original sequence.
+- **Implementation.** The runner looks for production Go files with a
+  marker-bearing string literal absent from that file at handoff. Comments
+  and test files are excluded. Constructed strings can evade this check.
+- **Execution.** A true runtime_marker means at least one outgoing header
+  used the prefix. False means sends were observed without it. Missing
+  means no probe was observed. A correct prefix with the wrong suffix can
+  still fail the full fix checkpoint.
+
+These diagnostics never change the grade. A server response may be filtered
+before reaching the agent, and a tool can return information after the agent
+has already used it. Exact matching cannot rule out every other channel or
+establish which source caused the fix.

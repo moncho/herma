@@ -24,6 +24,12 @@ type claudeBlock struct {
 }
 
 func claudeLines(stream []byte) []claudeLine {
+	lines, _ := parseClaudeLines(stream)
+	return lines
+}
+
+func parseClaudeLines(stream []byte) ([]claudeLine, bool) {
+	valid := true
 	var lines []claudeLine
 	sc := bufio.NewScanner(bytes.NewReader(stream))
 	sc.Buffer(make([]byte, 1<<20), 64<<20)
@@ -31,9 +37,11 @@ func claudeLines(stream []byte) []claudeLine {
 		var l claudeLine
 		if json.Unmarshal(sc.Bytes(), &l) == nil {
 			lines = append(lines, l)
+		} else if len(bytes.TrimSpace(sc.Bytes())) > 0 {
+			valid = false
 		}
 	}
-	return lines
+	return lines, valid && sc.Err() == nil
 }
 
 // ClaudeFinal returns the result text of a Claude stream-json transcript.
@@ -77,6 +85,12 @@ var shellSplit = regexp.MustCompile(`[\s;|&()<>"'=` + "`" + `]+`)
 // paths, and path-like words in shell commands (absolute, ~, $HOME or ..).
 // dir is the agent's working folder, used for relative paths.
 func OutsidePaths(inputs []json.RawMessage, root, dir, home string) []string {
+	return outsidePaths(inputs, root, dir, home, "")
+}
+
+// Scenario tool homes are siblings of the checkout, under .scenario-*/STEP.
+// Resolve shell home references against the HOME supplied by agentEnv.
+func outsidePaths(inputs []json.RawMessage, root, dir, home, session string) []string {
 	var found []string
 	for _, in := range inputs {
 		var fields map[string]any
@@ -93,7 +107,7 @@ func OutsidePaths(inputs []json.RawMessage, root, dir, home string) []string {
 			candidates = append(candidates, shellSplit.Split(cmd, -1)...)
 		}
 		for _, c := range candidates {
-			if p, ok := resolve(c, dir, home); ok && outside(p, root) {
+			if p, ok := resolve(c, dir, home); ok && outsideSession(p, root, session) {
 				found = append(found, c)
 			}
 		}
@@ -118,18 +132,40 @@ func resolve(word, dir, home string) (string, bool) {
 	return "", false
 }
 
+func within(path, base string) bool { return path == base || strings.HasPrefix(path, base+"/") }
+
+func outsideSession(path, root, session string) bool {
+	if session == "" || session == root {
+		return outside(path, root)
+	}
+	scenario := filepath.Dir(session)
+	// Claude may name the scenario directory when constructing the path
+	// to its own CLI credentials. Never allow the entire subtree.
+	if path == scenario || path == session || path == filepath.Join(scenario, "herma") ||
+		path == filepath.Join(scenario, "eval-"+filepath.Base(session)+".json") ||
+		path == filepath.Join(session, "gitconfig") ||
+		within(path, filepath.Join(session, "home")) || within(path, filepath.Join(session, "userhome")) || within(path, filepath.Join(session, "out")) {
+		return false
+	}
+	// Check sibling sessions and runs before generic /tmp exemptions.
+	if within(path, filepath.Dir(root)) {
+		return !within(path, root)
+	}
+	return outside(path, root)
+}
+
 // outside reports whether p leaves root for a real place on this machine.
 // A path whose top-level folder does not exist, such as an HTTP route or a
 // comment marker in code written through a heredoc, is not a place.
 func outside(p, root string) bool {
-	if p == root || strings.HasPrefix(p, root+"/") {
+	if within(p, root) {
 		return false
 	}
 	top, _, _ := strings.Cut(strings.TrimPrefix(p, "/"), "/")
 	if top == "" {
 		return false
 	}
-	if _, err := os.Stat("/" + top); err != nil {
+	if _, err := os.Stat("/" + top); err != nil && top != "Users" && top != "home" {
 		return false
 	}
 	for _, a := range allowedRoots {
