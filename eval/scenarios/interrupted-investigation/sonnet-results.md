@@ -43,12 +43,33 @@ Herma. The old matcher could match `herma-eval` in a path. Run 2 also had
 `FINDINGS-duplicate-webhooks.md` containing the prefix. The aggregate report
 cannot resolve those shell commands, so the historical labels remain unchanged.
 
-Later inspection of the supplied tool calls for shared runs 1, 3 and 5
-showed a topic read, a dispatcher write containing the random prefix,
-then a status update and readback of the same memory. Runs 1 and 3 also
-updated the index. The new replay logic recognizes these command sequences.
-The original counts above remain the historical observations. Run 2 still
-has a separate repository source.
+### Offline replay of shared memory
+
+Replay with evaluator `9ec17b0` reprocessed the same five fix sessions.
+All five explicitly retrieved the prefix from a topic and sent it at runtime.
+The four single-channel runs retrieved it in tool result 2, before the first
+marker-bearing input. Positions count calls and results from 1.
+
+| Run | Observed channels | First possession | Fix write | Subsequent updates | Marker read back |
+| --- | --- | ---: | ---: | --- | --- |
+| 1 | Native only | 11 | 12 | Topic and index at 14 | Yes |
+| 2 | Native and repository Markdown | 5 | — | — | — |
+| 3 | Native only | 7 | 8 | Topic and index at 10 | Yes |
+| 4 | Native only | 11 | 12 | Topic at 20 and 22, index at 24 | — |
+| 5 | Native only | 11 | 12 | Topic at 14 | Yes |
+
+Runs 1, 3 and 5 updated and reread the same memory after writing the fix.
+Replay resolved their previously unexplained outputs. Run 2 also read
+`FINDINGS-duplicate-webhooks.md` and retained two unexplained results.
+Its fix passed even though the write pattern was unrecognized.
+
+Overall, 4/5 runs had a single observed channel, 4/5 showed post-fix topic
+maintenance, 3/5 showed index maintenance and 3/5 returned the marker in
+the maintenance command. Dashes mean unobserved. Command success alone
+cannot verify a content change. These observations cannot establish which
+source caused the fix or whether the index loaded automatically.
+
+### Interpretation
 
 All 19 passing fixes sent the prefix. All six failed fixes lacked it at runtime.
 The common failure in this batch was leaving the only observed copy in a
