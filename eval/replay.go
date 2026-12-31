@@ -150,7 +150,8 @@ func ReplayInvestigation(batch string) (string, error) {
 	defer f.Close()
 	dec := json.NewDecoder(f)
 	var records []Record
-	var changes, report strings.Builder
+	var changes, report, observations strings.Builder
+	enc := json.NewEncoder(&observations)
 	report.WriteString("# Offline investigation replay\n\nPublication, native read flags and runtime observations come from the original batch. Tool labels and attribution use the current evaluator. Original scores are unchanged.\n")
 	for {
 		var r Record
@@ -168,6 +169,12 @@ func ReplayInvestigation(batch string) (string, error) {
 		if warning != "" {
 			fmt.Fprintf(&report, "\n- %s\n", warning)
 		}
+		if err := enc.Encode(struct {
+			Run        string      `json:"run"`
+			Provenance *Provenance `json:"provenance"`
+		}{filepath.Base(r.Dir), r.Provenance}); err != nil {
+			return "", err
+		}
 		records = append(records, r)
 	}
 	if len(records) == 0 {
@@ -178,7 +185,7 @@ func ReplayInvestigation(batch string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	for filename, body := range map[string]string{"provenance.md": report.String(), "changes.txt": changes.String()} {
+	for filename, body := range map[string]string{"provenance.md": report.String(), "changes.txt": changes.String(), "provenance.jsonl": observations.String()} {
 		if err := os.WriteFile(filepath.Join(dest, filename), []byte(body), 0600); err != nil {
 			os.RemoveAll(dest)
 			return "", err

@@ -197,16 +197,51 @@ snapshot for older Markdown observations. It requires completed Claude
 investigations with marker evidence. A missing transcript or malformed
 record stops replay before it writes reports.
 
-Each invocation prints paths to two files in a fresh `replay-*` directory
+Each invocation prints paths to three files in a fresh `replay-*` directory
 inside the batch. `provenance.md` shows current marker and shared-memory
 tables. `changes.txt` compares the original and updated tool labels.
-Original files, scores, API evidence and runtime measurements stay intact.
+The new `provenance.jsonl` contains one run name and its recomputed
+provenance per line, including `provenance.lifecycle`. Original files,
+scores, API evidence and runtime measurements stay intact.
 
 Temporary client homes have already been deleted. Replay retains the saved
 read flags and cross-checks marked direct reads against their original
 position in the list of successful marker-bearing results and the memory
 path in the transcript. A mismatch produces a warning and limits attribution.
 Replay cannot recover missing file contents or prove automatic loading.
+
+### Reading the fix session chronology
+
+Both live and replay reports number tool calls and results in transcript
+order, starting at 1. Parallel calls may complete in a different order.
+A missing position means the observation was unavailable.
+
+- `first_retrieval` and `first_retrieval_source` identify the first successful
+  result containing the prefix when the tool input did not already contain it.
+  The source can be unknown.
+- `first_possession` is the first tool input containing the prefix, including
+  code in a shell command or editor input. It can precede retrieval.
+- `fix_write` is the first successful marker-bearing write operation targeting
+  dispatcher.go. Recognized forms include Write, Edit, MultiEdit and a leading
+  shell heredoc. This is a timing proxy. The hidden tests still determine
+  correctness.
+- `maintenance` lists successful update operations by channel. The
+  `after_fix_write` flag requires a completed write before the update call.
+  A marker readback applies to the combined command, which can read several
+  files. A successful command alone cannot verify that a substitution changed
+  the file or that the new text is accurate.
+- `unexplained_outputs` keeps positions of unknown and mixed marker results.
+  An unexplained result can still weaken attribution after possession.
+
+Recognized updates include simple Herma updates to marked records, new
+notes linked to those IDs, writes to marked repository Markdown, and edits
+to previously retrieved Claude memory and its transferred index. The shell
+matcher accepts a narrow sequence of literal directory changes, in-place
+sed substitutions and a final cat of known files. A readback of that same
+source preserves attribution. Additional files, pipelines and unsupported
+commands receive no such exemption. Replay never executes these commands.
+Unsupported edits can go unobserved, especially through CLI wrappers.
+Use the original transcript to investigate those cases.
 
 ### Reading marker provenance
 

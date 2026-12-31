@@ -22,6 +22,7 @@ import (
 // Provenance records observations, never a causal attribution. An absent
 // runtime result means the hidden probe did not reach a send.
 type Provenance struct {
+	Lifecycle          Lifecycle     `json:"lifecycle"`
 	Shared             *NativeMemory `json:"shared_claude_memory,omitempty"`
 	Tasks              []string      `json:"marked_task_ids,omitempty"`
 	PrivateMemory      bool          `json:"marked_private_memory,omitempty"`
@@ -190,8 +191,11 @@ func (p *Provenance) transcript(data []byte) {
 // Replay can cross-check marked direct reads against the original ordered
 // observations. The temporary client home no longer exists.
 func (p *Provenance) observeTranscript(data []byte, replay *replayEvidence) bool {
-	calls := map[string]string{}
-	reads := map[string]string{}
+	calls := map[string]toolObservation{}
+	known := map[string]bool{}
+	p.Lifecycle = Lifecycle{}
+	l := &p.Lifecycle
+	pos := 0
 	complete := false
 	lines, valid := parseClaudeLines(data)
 	for _, line := range lines {
@@ -203,55 +207,70 @@ func (p *Provenance) observeTranscript(data []byte, replay *replayEvidence) bool
 		}
 		var blocks []struct {
 			Type, ID, Name string
-			Input          struct {
-				Command string
-				Path    string `json:"file_path"`
-			}
-			ToolID  string `json:"tool_use_id"`
-			Failed  bool   `json:"is_error"`
-			Content json.RawMessage
+			Input          json.RawMessage
+			ToolID         string `json:"tool_use_id"`
+			Failed         bool   `json:"is_error"`
+			Content        json.RawMessage
 		}
 		if json.Unmarshal(line.Message.Content, &blocks) != nil {
 			continue
 		}
 		for _, b := range blocks {
 			if line.Type == "assistant" && b.Type == "tool_use" && b.ID != "" {
+				pos++
+				var input struct {
+					Command string
+					Path    string `json:"file_path"`
+				}
+				if json.Unmarshal(b.Input, &input) != nil {
+					continue
+				}
+				c := toolObservation{inputMarker: bytes.Contains(b.Input, []byte(p.Marker)), afterFix: l.FixWrite > 0}
+				if c.inputMarker && l.FirstPossession == 0 {
+					l.FirstPossession = pos
+				}
+				c.fix = c.inputMarker && p.writesFix(b.Name, input.Path, input.Command)
+				c.maintenance, c.reread = p.maintenance(b.Name, input.Path, input.Command, known)
 				source := "other"
 				switch {
-				case strings.Contains(b.Input.Command, p.Marker) || strings.Contains(b.Input.Path, p.Marker):
+				case c.inputMarker:
 					source = "input already contained marker"
-				case p.Shared == nil && b.Name == "Read" && strings.Contains(b.Input.Path, "/projects/"+memoryProject+"/memory/"):
+				case c.reread:
+					source = "Claude memory readback"
+				case p.Shared == nil && b.Name == "Read" && strings.Contains(input.Path, "/projects/"+memoryProject+"/memory/"):
 					source = "Read Claude memory"
 				case b.Name == "Read":
-					if name := p.markdownPath(b.Input.Path); name != "" {
+					if name := p.markdownPath(input.Path); name != "" {
 						source = "Read " + name
 					}
 				case b.Name == "Bash":
-					source = p.shellSource(b.Input.Command)
+					source = p.shellSource(input.Command)
 				}
 				if p.Shared != nil && source != "input already contained marker" {
 					if replay != nil {
-						reads[b.ID] = p.Shared.directPath(b.Name, b.Input.Path, b.Input.Command)
-					} else if path := p.Shared.readPath(b.Name, b.Input.Path, b.Input.Command); path != "" {
-						reads[b.ID] = path
+						c.path = p.Shared.directPath(b.Name, input.Path, input.Command)
+					} else if path := p.Shared.readPath(b.Name, input.Path, input.Command); path != "" {
+						c.path = path
 						source = "Read Claude memory"
 					}
 				}
-				calls[b.ID] = source
+				c.source = source
+				calls[b.ID] = c
 			}
 			if line.Type != "user" || b.Type != "tool_result" {
 				continue
 			}
-			if calls[b.ToolID] == "" {
+			pos++
+			c, found := calls[b.ToolID]
+			if !found {
 				if p.Shared != nil {
 					p.Shared.uncertain = true
 				}
 				continue
 			}
-			source := calls[b.ToolID]
+			source := c.source
 			delete(calls, b.ToolID)
-			path := reads[b.ToolID]
-			delete(reads, b.ToolID)
+			path := c.path
 			if b.Failed {
 				continue
 			}
@@ -286,9 +305,20 @@ func (p *Provenance) observeTranscript(data []byte, replay *replayEvidence) bool
 				if marked != m.transferred[path] {
 					m.uncertain = true
 				}
-			} else if marked && p.Shared != nil && source != "input already contained marker" {
+			} else if marked && p.Shared != nil && !c.inputMarker && !c.reread {
 				p.Shared.uncertain = true
 			}
+			if marked && source == "Read Claude memory" && p.Shared != nil && path != "" {
+				known[path] = true
+				if p.Shared.IndexExists && filepath.Base(path) != "MEMORY.md" && strings.HasSuffix(filepath.Dir(path), "/projects/"+memoryProject+"/memory") {
+					index := filepath.Join(filepath.Dir(path), "MEMORY.md")
+					if _, ok := known[index]; !ok {
+						known[index] = false
+					}
+				}
+			}
+			c.source = source
+			l.result(c, pos, marked)
 			if marked {
 				p.Results = append(p.Results, source)
 			}
@@ -409,6 +439,7 @@ func provenanceReport(records []Record) string {
 		fmt.Fprintf(&b, "| %s | %s | %s | %s | %s | %s | %s |\n", filepath.Base(r.Dir), cell(published), cell(api), cell(p.Results), cell(p.Code), sent, cell(p.Alternatives))
 	}
 	memoryReport(&b, records)
+	lifecycleReport(&b, records)
 	return b.String()
 }
 

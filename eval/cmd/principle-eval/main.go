@@ -67,6 +67,7 @@ func run() error {
 		}
 		fmt.Println(filepath.Join(dest, "provenance.md"))
 		fmt.Println(filepath.Join(dest, "changes.txt"))
+		fmt.Println(filepath.Join(dest, "provenance.jsonl"))
 		return nil
 	}
 	if homeErr != nil {

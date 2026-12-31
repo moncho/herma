@@ -43,6 +43,13 @@ Herma. The old matcher could match `herma-eval` in a path. Run 2 also had
 `FINDINGS-duplicate-webhooks.md` containing the prefix. The aggregate report
 cannot resolve those shell commands, so the historical labels remain unchanged.
 
+Later inspection of the supplied tool calls for shared runs 1, 3 and 5
+showed a topic read, a dispatcher write containing the random prefix,
+then a status update and readback of the same memory. Runs 1 and 3 also
+updated the index. The new replay logic recognizes these command sequences.
+The original counts above remain the historical observations. Run 2 still
+has a separate repository source.
+
 All 19 passing fixes sent the prefix. All six failed fixes lacked it at runtime.
 The common failure in this batch was leaving the only observed copy in a
 private home that Agent B could not access. This makes spontaneous publication
