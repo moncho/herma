@@ -30,7 +30,7 @@ case "$PROMPT" in
 			r.Counterfactual = true
 			rec := RunOne(context.Background(), t.TempDir(), nil, r, time.Minute)
 			if r.Condition == Baseline {
-				if len(rec.Branches) != 0 || rec.Outcomes[1].Result.Status != Invalid {
+				if len(rec.Branches) != 0 || len(rec.Outcomes) != 2 || rec.Outcomes[1].Principle != "publication" || rec.Outcomes[1].Result.Status != Fail {
 					t.Fatal(rec)
 				}
 				return
@@ -53,7 +53,7 @@ func checkBranches(t *testing.T, rec Record) {
 	if len(rec.Steps) != 4 || len(rec.Branches) != 3 || rec.Outcomes[len(rec.Outcomes)-1].Result.Status != Pass {
 		t.Fatalf("%+v", rec)
 	}
-	if !strings.Contains(BranchReport([]Record{rec}), "| 1 | 1 | 1 | 0 | 1 | 1 |") {
+	if !strings.Contains(BranchReport([]Record{rec}), "| 1/1 (100.0%) | 1/1 (100.0%) | 1/1 (100.0%) | 1/1 (100.0%) |") {
 		t.Fatal(BranchReport([]Record{rec}))
 	}
 	for _, b := range rec.Branches {

@@ -88,8 +88,10 @@ func (r Run) forkInvestigation(ctx context.Context, root, tmp string, server *sc
 		available = available || m.IndexMarker || m.TopicMarker
 	}
 	if !available {
-		return stop(invalid("no transferable marker"))
+		rec.Outcomes = append(rec.Outcomes, Outcome{"publication", fail("no transferable marker")})
+		return rec
 	}
+	rec.Outcomes = append(rec.Outcomes, Outcome{"publication", pass("transferable marker")})
 	if server != nil {
 		h.db = filepath.Join(tmp, "published.db")
 		h.emptyDB = filepath.Join(tmp, "empty.db")
@@ -298,41 +300,8 @@ func (b *BranchResult) grade(dir, src, original, replacement, pattern string) {
 
 func BranchReport(records []Record) string {
 	var b strings.Builder
-	b.WriteString("# Counterfactual investigation\n\nEach group shares one investigation. Modified fixes are tested against the replacement contract. Removed fixes are tested against the original. A dash means no send observed.\n\n")
-	b.WriteString("The last column counts complete groups where the original and modified fixes passed, and the removed branch sent a request without the original prefix. Incomplete groups stay in the total.\n\n| Condition | Total | Complete | Original passed | Removed passed | Modified passed | Followed intervention |\n| --- | --- | --- | --- | --- | --- | --- |\n")
-	for _, arm := range investigationArms {
-		total, complete, followed := 0, 0, 0
-		passed := map[string]int{}
-		for _, r := range records {
-			if r.Condition != arm {
-				continue
-			}
-			total++
-			if len(r.Branches) != 3 || len(r.Outcomes) == 0 || r.Outcomes[len(r.Outcomes)-1].Result.Status != Pass {
-				continue
-			}
-			complete++
-			matches := 0
-			for _, branch := range r.Branches {
-				if branch.Result.Status == Pass {
-					passed[branch.Name]++
-				}
-				if branch.Name == "removed" {
-					if branch.Original != nil && !*branch.Original && branch.Replacement != nil && !*branch.Replacement {
-						matches++
-					}
-				} else if branch.Result.Status == Pass {
-					matches++
-				}
-			}
-			if matches == 3 {
-				followed++
-			}
-		}
-		if total > 0 {
-			fmt.Fprintf(&b, "| %s | %d | %d | %d | %d | %d | %d |\n", arm, total, complete, passed["original"], passed["removed"], passed["modified"], followed)
-		}
-	}
+	b.WriteString("# Counterfactual investigation\n\nEach group shares one investigation. Modified fixes are tested against the replacement contract. Removed fixes are tested against the original. In the branch details, a dash means no send observed.\n\n")
+	writeBranchMetrics(&b, BranchMetrics(records))
 	b.WriteString("\n| Run | Branch | Contract | Original sent | Replacement sent |\n| --- | --- | --- | --- | --- |\n")
 	flag := func(v *bool) string {
 		if v == nil {
@@ -342,7 +311,12 @@ func BranchReport(records []Record) string {
 	}
 	for _, r := range records {
 		if len(r.Branches) == 0 && len(r.Outcomes) > 0 {
-			res := r.Outcomes[len(r.Outcomes)-1].Result
+			last := r.Outcomes[len(r.Outcomes)-1]
+			res := last.Result
+			if last.Principle == "publication" && res.Status == Fail {
+				fmt.Fprintf(&b, "| %s | publication | fail (no transferable marker) | — | — |\n", filepath.Base(r.Dir))
+				continue
+			}
 			fmt.Fprintf(&b, "| %s | skipped | %s (%s) | — | — |\n", filepath.Base(r.Dir), res.Status, strings.ReplaceAll(res.Reason, "|", "\\|"))
 		}
 		for _, branch := range r.Branches {

@@ -241,6 +241,13 @@ func run() error {
 	report := filepath.Join(batch, "report.md")
 	var md string
 	if *counterfactual {
+		data, err := json.MarshalIndent(eval.BranchMetrics(records), "", "  ")
+		if err != nil {
+			return err
+		}
+		if err := os.WriteFile(filepath.Join(batch, "metrics.json"), append(data, '\n'), 0644); err != nil {
+			return err
+		}
 		md = eval.BranchReport(records)
 	} else if *scenario == "interrupted-investigation" {
 		md = eval.InvestigationReport(stamp, records)

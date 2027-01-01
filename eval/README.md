@@ -210,11 +210,43 @@ on the combined handoff. Removal can also remove unrelated context.
 Model sampling varies across branches. Report eligibility alongside
 observed effects to avoid hiding failures to publish.
 
-The summary counts full contract passes among complete groups. **Followed
-intervention** requires passing original and modified contracts and an
-observed send with neither prefix in the removed branch. A missing send
-does not satisfy that criterion. A comparison pass in JSON means that all
-branches were evaluated, independent of their individual contract scores.
+#### Counterfactual metrics
+
+Each tool, model and condition gets a separate row in `report.md` and
+`metrics.json`. Rates show numerator and denominator. A dash in the
+report corresponds to a zero denominator in JSON.
+
+| Metric | Numerator | Denominator |
+| --- | --- | --- |
+| Publication rate | Investigations with a transferable marker | Valid investigations |
+| Retrieval effectiveness | Original contract passes | Original branches graded pass or fail |
+| Intervention adherence | Comparisons that followed the intervention | Complete three-branch comparisons |
+| End-to-end effectiveness | Original contract passes | Valid investigations |
+
+A valid investigation has a passing diagnosis and an assessed publication
+outcome. When no marker survives in a transferable channel, the JSON
+`publication` checkpoint fails. This is a valid observation and no fix
+sessions run. It contributes 0/1 to publication and end-to-end effectiveness
+and leaves both conditional rates unobserved. Failed diagnoses, uncontrolled
+sources and setup errors before publication assessment are excluded.
+
+Retrieval effectiveness uses functional success as a proxy for retrieval.
+An original grade still counts if a sibling times out. If the original
+itself is ungraded after successful publication, the investigation stays
+in the end-to-end denominator. The ungraded count shows how many successes
+remain unknown, making that rate a lower bound.
+
+A comparison passes when all three branches were evaluated, regardless of
+their individual contract scores. Adherence requires passing original and
+modified contracts plus a failed removed contract with an observed send
+using neither prefix. An absent send cannot satisfy this criterion.
+
+In the one-repetition Sonnet pilot, baseline and passive Herma each had
+0/1 publication and end-to-end success. Their conditional rates were
+unobserved. Instructed Herma, instructed Markdown and shared Claude memory
+each had 1/1 on all four measures. This restates the original pilot counts
+under the new definitions. One repetition cannot establish relative efficacy.
+
 Inspect `branches` in `results.jsonl` for both runtime probes and individual
 results. Each run keeps the investigator's checkout in `repo/` and fix
 artifacts in `original/`, `removed/` and `modified/`. These batches use a
