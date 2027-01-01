@@ -1,0 +1,108 @@
+# Counterfactual investigation with Claude Sonnet
+
+In this webhook task, the main difference was whether Agent A left a
+transferable route prefix. Agent B passed every graded original contract.
+Explicitly asking A to publish in Herma or Markdown yielded 20 successful
+handoffs each. Making Herma available without that instruction yielded five.
+
+## Batch and outcomes
+
+Run from the repository root with the same options to collect a new sample.
+
+```sh
+go run ./eval/cmd/principle-eval -scenario interrupted-investigation \
+  -counterfactual -agents claude -claude-model sonnet -repeat 20
+```
+
+The batch report and metrics.json cover 100 investigations and 225 fix
+sessions. One investigation was invalid. Of the 99 valid investigations,
+24 ended without a transferable marker and 75 produced three branches each.
+The [metric definitions](../../README.md#counterfactual-metrics) count
+missing publication against both publication and end-to-end success.
+
+| Condition | Publication | Retrieval | Adherence | End-to-end | Missing publication |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| baseline | 11/20 | 11/11 | 10/10 | 11/20 | 9 |
+| herma-passive | 5/20 | 5/5 | 2/2 | 5/20 | 15 |
+| herma-instructed | 20/20 | 20/20 | 20/20 | 20/20 | 0 |
+| markdown-instructed | 20/20 | 20/20 | 19/19 | 20/20 | 0 |
+| claude-shared | 19/19 | 19/19 | 18/18 | 19/19 | 0 |
+
+**Spontaneous adoption.** Agent A made a Herma create request in 4/20
+passive investigations and 20/20 instructed investigations. All four
+passive requests coincided with publication. A fifth passive publication
+had no recorded create request. Publication counts any supported channel,
+and a request alone cannot establish what was stored. The observed 30
+percentage point gap between passive and baseline publication is uncertain
+with only 20 attempts per condition.
+
+**Retrieval and use.** All 75 originals sent only the original of the two
+prefixes and passed. All 75 modified fixes sent only the replacement and
+passed. All 69 graded removals sent a request with neither prefix and failed
+the original contract as expected. Thus 69/69 complete comparisons followed
+the intervention. Six more comparisons remain unresolved. The intervention
+changed all supported copies together, so it tests dependence on the
+transferred information. It cannot identify a unique source in mixed cases.
+Original success is a functional proxy for retrieval. These results do not
+establish a reliability advantage for any channel.
+
+## Efficiency of successful handoffs
+
+Means below sum the investigation and original fix sessions per successful
+handoff. They exclude the two experimental branches and investigations
+without a successful original. The baseline and passive samples therefore
+represent only a subset of attempts. Times use the rounded session diagnostics.
+
+| Condition | Handoffs | Seconds | Output tokens | Cache read tokens | Cache write tokens |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| baseline | 11 | 43.46 | 6,052 | 152,991 | 22,847 |
+| herma-passive | 5 | 48.90 | 6,215 | 262,566 | 33,062 |
+| herma-instructed | 20 | 33.09 | 4,182 | 154,799 | 24,599 |
+| markdown-instructed | 20 | 36.44 | 4,842 | 150,137 | 21,511 |
+| claude-shared | 19 | 43.87 | 6,000 | 181,571 | 23,541 |
+
+Comparing means over matching repetition numbers, instructed Herma used
+9.2% less session time and 13.6% fewer output tokens than instructed Markdown
+(20 pairs). Agent A accounted for about 595 of the 660 output tokens saved
+per handoff. Against shared Claude memory (19 pairs, excluding repetition 5),
+the reductions were 24.9% and 30.2%. Herma wrote more cache tokens than
+either comparator. These measurements describe one model, task and set of
+prompts. They do not establish lower billing costs.
+
+## Exclusion review
+
+The six invalid removals had passing original and modified siblings.
+
+| Condition | Removed repetitions flagged | Complete comparisons / publications |
+| --- | --- | ---: |
+| baseline | 7 | 10/11 |
+| herma-passive | 1, 3, 20 | 2/5 |
+| herma-instructed | None | 20/20 |
+| markdown-instructed | 19 | 19/20 |
+| claude-shared | 11 | 18/19 |
+
+Only two of five passive publications have a complete comparison. The
+2/2 adherence result leaves most passive interventions unresolved.
+Separately, claude-shared repetition 5 named the batch directory during
+investigation and was excluded before branching.
+
+In this evaluator, [fixBranch](../../branch.go) propagates the
+[session](../../run.go) result. The only invalid return there comes from
+[Claude's path check](../../agent.go). It scans [tool input paths and shell
+tokens](../../transcript.go) after the agent exits. A flag can come from
+a path mentioned in a command even if no access succeeded. Invalid branches
+skip hidden grading, so both runtime probes are unknown.
+
+The report omits individual branch reasons. To finish the review, run this
+inside the original batch directory and compare each flagged path with the
+corresponding tool call and result in the run's
+`removed/out/transcript.jsonl`.
+
+```sh
+jq -r '. as $r | .branches[]? |
+  select(.name == "removed" and .result.status == "invalid") |
+  [$r.condition, $r.repeat, .result.reason] | @tsv' results.jsonl
+```
+
+Keep these six ungraded until the underlying evidence distinguishes
+out-of-scope access attempts from incidental path mentions.

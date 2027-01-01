@@ -247,6 +247,9 @@ unobserved. Instructed Herma, instructed Markdown and shared Claude memory
 each had 1/1 on all four measures. This restates the original pilot counts
 under the new definitions. One repetition cannot establish relative efficacy.
 
+See the [20-repetition Sonnet results](scenarios/interrupted-investigation/counterfactual-sonnet-results.md)
+for publication, intervention adherence, session costs and exclusion review.
+
 Inspect `branches` in `results.jsonl` for both runtime probes and individual
 results. Each run keeps the investigator's checkout in `repo/` and fix
 artifacts in `original/`, `removed/` and `modified/`. These batches use a
