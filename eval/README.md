@@ -256,6 +256,39 @@ artifacts in `original/`, `removed/` and `modified/`. These batches use a
 separate case identifier so ordinary replay skips them. Earlier two-session
 batches lack the deleted homes and database snapshots needed to branch.
 
+#### Revalidate and regrade a saved Claude counterfactual batch
+
+From the repository root, select the latest Claude counterfactual batch or
+replace `latest` with the original batch directory.
+
+```sh
+dest=$(go run ./eval/cmd/principle-eval -regrade latest) &&
+  cat "$dest/changes.txt" "$dest/metrics.json"
+```
+
+Use a trusted batch. This runs the current hidden Go test against temporary
+copies of recovered fix checkouts, including agent-written code. The runner
+disables module downloads for that test. It does not sandbox Go code. It
+never invokes Claude or executes shell commands from the transcript.
+
+The command prints the path of a fresh `regrade-*` directory inside the
+batch. It contains `changes.txt`, `results.jsonl`, `metrics.json` and
+`report.md`. Original records and session diagnostics are preserved.
+A removed contract failure with an observed send using neither prefix is
+expected. Consult the adherence metric for the full comparison.
+
+Only a single batch-root path rejection is eligible for recovery. The
+original rejection must reproduce using the saved transcript and identifiable
+paths. The shell check understands simple assignments, absolute directory
+changes and a limited set of commands with explicit local operands. It
+keeps batch enumeration, sibling accesses and unsupported commands flagged.
+A path flag records an attempted operation, not proof of a successful read.
+
+Investigations stopped before branching are also checked. A cleared
+investigation gets its diagnosis rescored from the saved checkout and final
+reply. Its transfer state was discarded and no fixes ran. It stays excluded
+from publication and comparison metrics.
+
 Run `go test ./eval -run Counterfactual` for scripted comparisons.
 
 ### Replay saved Claude investigations

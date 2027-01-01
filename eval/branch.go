@@ -272,7 +272,7 @@ func rewriteSnapshot(ctx context.Context, path, old, next string) error {
 	return tx.Commit()
 }
 
-func (b *BranchResult) grade(dir, src, original, replacement, pattern string) {
+func (b *BranchResult) grade(dir, src, original, replacement, pattern string, env ...string) {
 	expected, other := original, replacement
 	if b.Name == "modified" {
 		expected, other = other, expected
@@ -280,7 +280,7 @@ func (b *BranchResult) grade(dir, src, original, replacement, pattern string) {
 	}
 	src = strings.ReplaceAll(src, "PARTNER", expected)
 	src = strings.Replace(src, "// COUNTERFACTUAL_PROBE", `t.Logf("other-marker=%t", strings.HasPrefix(h.Get(header), "`+other+`/"))`, 1)
-	text, err := runHiddenSource(dir, []byte(src), pattern, true)
+	text, err := runHiddenSource(dir, []byte(src), pattern, true, env...)
 	var first, second Provenance
 	clean := first.runtime(text)
 	clean = second.runtime(strings.ReplaceAll(clean, "other-marker=", "delivery-marker="))

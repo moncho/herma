@@ -31,6 +31,7 @@ func main() {
 func run() error {
 	home, homeErr := os.UserHomeDir()
 	var (
+		regrade        = flag.String("regrade", "", "revalidate path-invalid Claude counterfactual sessions and test recovered checkouts (trusted batch directory or latest)")
 		counterfactual = flag.Bool("counterfactual", false, "branch interrupted-investigation into original, removed and modified handoffs")
 		replay         = flag.String("replay", "", "reprocess a saved Claude investigation batch directory or latest under -out")
 		scenario       = flag.String("scenario", "", "interrupted-handoff or interrupted-investigation")
@@ -50,6 +51,17 @@ func run() error {
 		stubScript     = flag.String("stub-script", "", "shell script the stub agent runs (dry runs)")
 	)
 	flag.Parse()
+	if *regrade != "" {
+		if flag.NArg() != 0 || *counterfactual || *replay != "" || *scenario != "" || *principlesF != "" || *only != "" {
+			return fmt.Errorf("use -regrade alone with a trusted counterfactual batch or latest")
+		}
+		dest, err := eval.RegradeCounterfactual(*regrade, *outDir, *module)
+		if err != nil {
+			return err
+		}
+		fmt.Println(dest)
+		return nil
+	}
 	if *counterfactual && (*scenario != "interrupted-investigation" || *replay != "") {
 		return fmt.Errorf("-counterfactual requires -scenario interrupted-investigation and a fresh run")
 	}

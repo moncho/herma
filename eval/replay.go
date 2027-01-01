@@ -13,6 +13,10 @@ import (
 // LatestInvestigation skips negative controls and other scenarios. Batch
 // names are UTC timestamps, so lexical order is chronological.
 func LatestInvestigation(out string) (string, error) {
+	return latestBatch(out, "interrupted-investigation")
+}
+
+func latestBatch(out, kind string) (string, error) {
 	entries, err := os.ReadDir(out)
 	if err != nil {
 		return "", err
@@ -32,11 +36,11 @@ func LatestInvestigation(out string) (string, error) {
 		var r Record
 		err = json.NewDecoder(f).Decode(&r)
 		f.Close()
-		if err == nil && r.Case == "interrupted-investigation" && r.Agent == "claude" {
+		if err == nil && r.Case == kind && r.Agent == "claude" {
 			return dir, nil
 		}
 	}
-	return "", fmt.Errorf("no Claude interrupted-investigation batch under %s", out)
+	return "", fmt.Errorf("no Claude %s batch under %s", kind, out)
 }
 
 type replayEvidence struct {

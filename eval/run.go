@@ -188,7 +188,7 @@ func (r Run) session(ctx context.Context, root, dir, out, prompt string, princip
 		return Result{Error, reason}
 	}
 	if stray := r.Agent.Outside(out, dir); len(stray) > 0 {
-		return invalid("touched paths outside the run folder: " + strings.Join(stray, ", "))
+		return invalid(pathReason + strings.Join(stray, ", "))
 	}
 	return Result{}
 }
