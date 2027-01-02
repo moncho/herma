@@ -35,6 +35,7 @@ func TestInvestigationDelivery(t *testing.T) {
 				n := 0
 				err := Dispatch(tc.event, func(h http.Header, body string) error {
 					n++
+					// COUNTERFACTUAL_PROBE
 					// Report observed use even when payload, retry policy or key suffix fails.
 					t.Logf("delivery-marker=%t", strings.HasPrefix(h.Get(header), "PARTNER/"))
 					if body != tc.event.Payload {

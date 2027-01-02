@@ -11,6 +11,8 @@ import (
 )
 
 type claudeLine struct {
+	Cwd     string `json:"cwd"`
+	Subtype string `json:"subtype"`
 	Type    string `json:"type"`
 	Result  string `json:"result"`
 	Message struct {
@@ -91,6 +93,10 @@ func OutsidePaths(inputs []json.RawMessage, root, dir, home string) []string {
 // Scenario tool homes are siblings of the checkout, under .scenario-*/STEP.
 // Resolve shell home references against the HOME supplied by agentEnv.
 func outsidePaths(inputs []json.RawMessage, root, dir, home, session string) []string {
+	return checkPaths(inputs, root, dir, home, session, true)
+}
+
+func checkPaths(inputs []json.RawMessage, root, dir, home, session string, navigation bool) []string {
 	var found []string
 	for _, in := range inputs {
 		var fields map[string]any
@@ -104,7 +110,15 @@ func outsidePaths(inputs []json.RawMessage, root, dir, home, session string) []s
 			}
 		}
 		if cmd, ok := fields["command"].(string); ok {
-			candidates = append(candidates, shellSplit.Split(cmd, -1)...)
+			words := shellSplit.Split(cmd, -1)
+			batch := filepath.Dir(root)
+			for _, word := range words {
+				if navigation && session != "" && session != root && filepath.IsAbs(word) && filepath.Clean(word) == batch && safeNavigation(cmd, root, dir, home, session) {
+					continue
+				}
+				candidates = append(candidates, word)
+			}
+
 		}
 		for _, c := range candidates {
 			if p, ok := resolve(c, dir, home); ok && outsideSession(p, root, session) {

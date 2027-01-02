@@ -67,6 +67,11 @@ func (r Run) runScenario(ctx context.Context, root string, timeout time.Duration
 			return problem(err)
 		}
 		defer server.close()
+		if r.Counterfactual {
+			if err := server.db.Snapshot(ctx, filepath.Join(tmp, "empty.db")); err != nil {
+				return problem(err)
+			}
+		}
 		bind = func(dir string) error { return server.clients[0].Bind(ctx, dir, r.Case.Name) }
 	}
 	if err := setup(root, dir, filepath.Join(root, "out"), r.Case, bind); err != nil {
@@ -137,6 +142,9 @@ func (r Run) runScenario(ctx context.Context, root string, timeout time.Duration
 		if res.Status != "" {
 			interrupted = res
 			break
+		}
+		if r.Counterfactual && i == 0 {
+			return r.forkInvestigation(ctx, root, tmp, server, rec, timeout, secrets)
 		}
 		if i < len(s.steps)-1 {
 			if err := os.CopyFS(filepath.Join(home, "snapshot"), os.DirFS(dir)); err != nil {

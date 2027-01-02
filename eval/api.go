@@ -36,7 +36,7 @@ func runHidden(dir, hiddenTest, pattern string) (string, error) {
 	return runHiddenSource(dir, src, pattern, false)
 }
 
-func runHiddenSource(dir string, src []byte, pattern string, verbose bool) (string, error) {
+func runHiddenSource(dir string, src []byte, pattern string, verbose bool, env ...string) (string, error) {
 	dst := filepath.Join(dir, "herma_eval_test.go")
 	if err := os.WriteFile(dst, src, 0o644); err != nil {
 		return "hidden test: " + err.Error(), err
@@ -51,6 +51,7 @@ func runHiddenSource(dir string, src []byte, pattern string, verbose bool) (stri
 	cmd := exec.CommandContext(ctx, "go", append(args, ".")...)
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), "GOTOOLCHAIN=local", "GOFLAGS=-mod=mod")
+	cmd.Env = append(cmd.Env, env...)
 	out, err := cmd.CombinedOutput()
 	return string(out), err
 }

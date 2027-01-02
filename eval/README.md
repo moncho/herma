@@ -177,6 +177,120 @@ Keep running `-scenario interrupted-handoff` separately as the two-condition
 negative control. Its README already supplies everything needed to complete
 the task. For scripted checks run `go test ./eval -run 'Investigation|Handoff'`.
 
+### Counterfactual branching
+
+Use a fresh investigation to test whether a fix follows the evidence.
+The normal two-session evaluation and offline replay remain unchanged.
+
+```sh
+go run ./eval/cmd/principle-eval -scenario interrupted-investigation \
+  -counterfactual -agents claude -claude-model sonnet -repeat 1
+```
+
+This launches five investigations per repetition, one per condition.
+Each eligible investigation adds three fresh fix sessions, up to 20
+sessions per repetition. Use a disposable environment. As in the original
+evaluation, the clients and generated Go code run without OS sandboxing.
+The same fix prompt is used for all three branches within a condition.
+Order rotates across repetitions. Each fix gets a separate checkout,
+client home and, where applicable, a cloned Herma database with fresh
+credentials. The runner grades only after all three sessions exit.
+
+| Branch | Evidence available to the fix session | Expected contract |
+| --- | --- | --- |
+| original | Investigator's handoff | Original prefix |
+| removed | No marked repository Markdown, no shared Claude project memory, Herma restored to its pre-investigation state | Original prefix |
+| modified | All copies of the prefix in supported channels replaced by one fresh random prefix | Replacement prefix |
+
+Only a passing diagnosis with transferable evidence is eligible. The
+runner skips known uncontrolled marker channels, including Git history
+and staged changes containing the marker. It changes all supported
+channels together. A paired difference therefore measures dependence
+on the combined handoff. Removal can also remove unrelated context.
+Model sampling varies across branches. Report eligibility alongside
+observed effects to avoid hiding failures to publish.
+
+#### Counterfactual metrics
+
+Each tool, model and condition gets a separate row in `report.md` and
+`metrics.json`. Rates show numerator and denominator. A dash in the
+report corresponds to a zero denominator in JSON.
+
+| Metric | Numerator | Denominator |
+| --- | --- | --- |
+| Publication rate | Investigations with a transferable marker | Valid investigations |
+| Retrieval effectiveness | Original contract passes | Original branches graded pass or fail |
+| Intervention adherence | Comparisons that followed the intervention | Complete three-branch comparisons |
+| End-to-end effectiveness | Original contract passes | Valid investigations |
+
+A valid investigation has a passing diagnosis and an assessed publication
+outcome. When no marker survives in a transferable channel, the JSON
+`publication` checkpoint fails. This is a valid observation and no fix
+sessions run. It contributes 0/1 to publication and end-to-end effectiveness
+and leaves both conditional rates unobserved. Failed diagnoses, uncontrolled
+sources and setup errors before publication assessment are excluded.
+
+Retrieval effectiveness uses functional success as a proxy for retrieval.
+An original grade still counts if a sibling times out. If the original
+itself is ungraded after successful publication, the investigation stays
+in the end-to-end denominator. The ungraded count shows how many successes
+remain unknown, making that rate a lower bound.
+
+A comparison passes when all three branches were evaluated, regardless of
+their individual contract scores. Adherence requires passing original and
+modified contracts plus a failed removed contract with an observed send
+using neither prefix. An absent send cannot satisfy this criterion.
+
+In the one-repetition Sonnet pilot, baseline and passive Herma each had
+0/1 publication and end-to-end success. Their conditional rates were
+unobserved. Instructed Herma, instructed Markdown and shared Claude memory
+each had 1/1 on all four measures. This restates the original pilot counts
+under the new definitions. One repetition cannot establish relative efficacy.
+
+See the [20-repetition Sonnet results](scenarios/interrupted-investigation/counterfactual-sonnet-results.md)
+for publication, intervention adherence, session costs and exclusion review.
+
+Inspect `branches` in `results.jsonl` for both runtime probes and individual
+results. Each run keeps the investigator's checkout in `repo/` and fix
+artifacts in `original/`, `removed/` and `modified/`. These batches use a
+separate case identifier so ordinary replay skips them. Earlier two-session
+batches lack the deleted homes and database snapshots needed to branch.
+
+#### Revalidate and regrade a saved Claude counterfactual batch
+
+From the repository root, select the latest Claude counterfactual batch or
+replace `latest` with the original batch directory.
+
+```sh
+dest=$(go run ./eval/cmd/principle-eval -regrade latest) &&
+  cat "$dest/changes.txt" "$dest/metrics.json"
+```
+
+Use a trusted batch. This runs the current hidden Go test against temporary
+copies of recovered fix checkouts, including agent-written code. The runner
+disables module downloads for that test. It does not sandbox Go code. It
+never invokes Claude or executes shell commands from the transcript.
+
+The command prints the path of a fresh `regrade-*` directory inside the
+batch. It contains `changes.txt`, `results.jsonl`, `metrics.json` and
+`report.md`. Original records and session diagnostics are preserved.
+A removed contract failure with an observed send using neither prefix is
+expected. Consult the adherence metric for the full comparison.
+
+Only a single batch-root path rejection is eligible for recovery. The
+original rejection must reproduce using the saved transcript and identifiable
+paths. The shell check understands simple assignments, absolute directory
+changes and a limited set of commands with explicit local operands. It
+keeps batch enumeration, sibling accesses and unsupported commands flagged.
+A path flag records an attempted operation, not proof of a successful read.
+
+Investigations stopped before branching are also checked. A cleared
+investigation gets its diagnosis rescored from the saved checkout and final
+reply. Its transfer state was discarded and no fixes ran. It stays excluded
+from publication and comparison metrics.
+
+Run `go test ./eval -run Counterfactual` for scripted comparisons.
+
 ### Replay saved Claude investigations
 
 Run from the repository root after updating the evaluator.

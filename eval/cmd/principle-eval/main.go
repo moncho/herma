@@ -31,24 +31,40 @@ func main() {
 func run() error {
 	home, homeErr := os.UserHomeDir()
 	var (
-		replay      = flag.String("replay", "", "reprocess a saved Claude investigation batch directory or latest under -out")
-		scenario    = flag.String("scenario", "", "interrupted-handoff or interrupted-investigation")
-		casesDir    = flag.String("cases", "eval/cases", "cases folder")
-		outDir      = flag.String("out", "eval/runs", "where batches are kept")
-		principlesF = flag.String("principles", "", "file holding the output of herma principles (required for single-session cases)")
-		agentsFlag  = flag.String("agents", "claude,codex", "tools to run: claude, codex, stub")
-		only        = flag.String("only", "", "comma-separated case names (default all)")
-		repeat      = flag.Int("repeat", 5, "runs per case, tool and condition")
-		parallel    = flag.Int("parallel", 4, "runs at a time")
-		timeout     = flag.Duration("timeout", 10*time.Minute, "per run")
-		claudeModel = flag.String("claude-model", "", "Claude models, comma-separated; each is run (required with claude)")
-		codexModel  = flag.String("codex-model", "", "Codex models, comma-separated; each is run (required with codex)")
-		module      = flag.String("module", ".", "herma repository root, built for knowledge cases and scenarios")
-		tokenFile   = flag.String("claude-token-file", filepath.Join(home, ".config/herma/eval-claude-token"), "claude setup-token output")
-		codexAuth   = flag.String("codex-auth", filepath.Join(home, ".codex/auth.json"), "Codex login to copy into each run")
-		stubScript  = flag.String("stub-script", "", "shell script the stub agent runs (dry runs)")
+		regrade        = flag.String("regrade", "", "revalidate path-invalid Claude counterfactual sessions and test recovered checkouts (trusted batch directory or latest)")
+		counterfactual = flag.Bool("counterfactual", false, "branch interrupted-investigation into original, removed and modified handoffs")
+		replay         = flag.String("replay", "", "reprocess a saved Claude investigation batch directory or latest under -out")
+		scenario       = flag.String("scenario", "", "interrupted-handoff or interrupted-investigation")
+		casesDir       = flag.String("cases", "eval/cases", "cases folder")
+		outDir         = flag.String("out", "eval/runs", "where batches are kept")
+		principlesF    = flag.String("principles", "", "file holding the output of herma principles (required for single-session cases)")
+		agentsFlag     = flag.String("agents", "claude,codex", "tools to run: claude, codex, stub")
+		only           = flag.String("only", "", "comma-separated case names (default all)")
+		repeat         = flag.Int("repeat", 5, "runs per case, tool and condition")
+		parallel       = flag.Int("parallel", 4, "runs at a time")
+		timeout        = flag.Duration("timeout", 10*time.Minute, "per run")
+		claudeModel    = flag.String("claude-model", "", "Claude models, comma-separated; each is run (required with claude)")
+		codexModel     = flag.String("codex-model", "", "Codex models, comma-separated; each is run (required with codex)")
+		module         = flag.String("module", ".", "herma repository root, built for knowledge cases and scenarios")
+		tokenFile      = flag.String("claude-token-file", filepath.Join(home, ".config/herma/eval-claude-token"), "claude setup-token output")
+		codexAuth      = flag.String("codex-auth", filepath.Join(home, ".codex/auth.json"), "Codex login to copy into each run")
+		stubScript     = flag.String("stub-script", "", "shell script the stub agent runs (dry runs)")
 	)
 	flag.Parse()
+	if *regrade != "" {
+		if flag.NArg() != 0 || *counterfactual || *replay != "" || *scenario != "" || *principlesF != "" || *only != "" {
+			return fmt.Errorf("use -regrade alone with a trusted counterfactual batch or latest")
+		}
+		dest, err := eval.RegradeCounterfactual(*regrade, *outDir, *module)
+		if err != nil {
+			return err
+		}
+		fmt.Println(dest)
+		return nil
+	}
+	if *counterfactual && (*scenario != "interrupted-investigation" || *replay != "") {
+		return fmt.Errorf("-counterfactual requires -scenario interrupted-investigation and a fresh run")
+	}
 	if *replay != "" {
 		if flag.NArg() != 0 || *scenario != "" || *principlesF != "" || *only != "" {
 			return fmt.Errorf("use -replay with a batch directory or latest, without case selection")
@@ -200,6 +216,7 @@ func run() error {
 		slots   = make(chan struct{}, *parallel)
 	)
 	for _, r := range runs {
+		r.Counterfactual = *counterfactual
 		wg.Add(1)
 		slots <- struct{}{}
 		go func(r eval.Run) {
@@ -235,7 +252,16 @@ func run() error {
 	}
 	report := filepath.Join(batch, "report.md")
 	var md string
-	if *scenario == "interrupted-investigation" {
+	if *counterfactual {
+		data, err := json.MarshalIndent(eval.BranchMetrics(records), "", "  ")
+		if err != nil {
+			return err
+		}
+		if err := os.WriteFile(filepath.Join(batch, "metrics.json"), append(data, '\n'), 0644); err != nil {
+			return err
+		}
+		md = eval.BranchReport(records)
+	} else if *scenario == "interrupted-investigation" {
 		md = eval.InvestigationReport(stamp, records)
 	} else {
 		md = eval.Markdown(stamp, eval.Summarize(records))

@@ -38,6 +38,11 @@ func (s *scenarioServer) counts(i int) *Coordination {
 // Only the agent API is needed. Each repetition gets a private database
 // and each step a distinct agent credential. No reviewer endpoint exists.
 func startScenarioServer(ctx context.Context, tmp, module string, c Case, marker string) (*scenarioServer, error) {
+	return openScenarioServer(ctx, tmp, module, c, marker, "")
+}
+
+// A prepopulated branch database already contains the original project.
+func openScenarioServer(ctx context.Context, tmp, module string, c Case, marker, project string) (*scenarioServer, error) {
 	bin := filepath.Join(tmp, "herma")
 	build := exec.CommandContext(ctx, "go", "build", "-o", bin, "./cmd/herma")
 	build.Dir = module
@@ -130,6 +135,10 @@ func startScenarioServer(ctx context.Context, tmp, module string, c Case, marker
 	}
 	for _, h := range s.clients {
 		h.url = srv.URL
+	}
+	if project != "" {
+		projects[c.Name] = project
+		return s, nil
 	}
 	h := s.clients[0]
 	id, err := h.create(ctx, "--url", h.url, "--credentials", h.clientFile, "--identity", h.identity, "create", "--kind", "project", "--title", c.Name, "--status", "active")

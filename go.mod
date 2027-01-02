@@ -2,7 +2,10 @@ module github.com/moncho/herma
 
 go 1.27.0
 
-require modernc.org/sqlite v1.60.0
+require (
+	modernc.org/sqlite v1.60.0
+	mvdan.cc/sh/v3 v3.12.0
+)
 
 require (
 	github.com/dustin/go-humanize v1.0.1 // indirect
