@@ -22,11 +22,11 @@ missing publication against both publication and end-to-end success.
 
 | Condition | Publication | Retrieval | Adherence | End-to-end | Missing publication |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| baseline | 11/20 | 11/11 | 10/10 | 11/20 | 9 |
-| herma-passive | 5/20 | 5/5 | 2/2 | 5/20 | 15 |
+| baseline | 11/20 | 11/11 | 11/11 | 11/20 | 9 |
+| herma-passive | 5/20 | 5/5 | 4/4 | 5/20 | 15 |
 | herma-instructed | 20/20 | 20/20 | 20/20 | 20/20 | 0 |
 | markdown-instructed | 20/20 | 20/20 | 19/19 | 20/20 | 0 |
-| claude-shared | 19/19 | 19/19 | 18/18 | 19/19 | 0 |
+| claude-shared | 19/19 | 19/19 | 19/19 | 19/19 | 0 |
 
 **Spontaneous adoption.** Agent A made a Herma create request in 4/20
 passive investigations and 20/20 instructed investigations. All four
@@ -38,9 +38,9 @@ with only 20 attempts per condition.
 
 **Retrieval and use.** All 75 originals sent only the original of the two
 prefixes and passed. All 75 modified fixes sent only the replacement and
-passed. All 69 graded removals sent a request with neither prefix and failed
-the original contract as expected. Thus 69/69 complete comparisons followed
-the intervention. Six more comparisons remain unresolved. The intervention
+passed. All 73 graded removals sent a request with neither prefix and failed
+the original contract as expected. Thus 73/73 complete comparisons followed
+the intervention. Two removals remain ungraded. The intervention
 changed all supported copies together, so it tests dependence on the
 transferred information. It cannot identify a unique source in mixed cases.
 Original success is a functional proxy for retrieval. These results do not
@@ -71,20 +71,24 @@ prompts. They do not establish lower billing costs.
 
 ## Exclusion review
 
-The six invalid removals had passing original and modified siblings.
+The initial batch had 69 complete comparisons. Regrading the saved fixes
+recovered four of six flagged removals. Each recovered fix failed the
+original contract and sent neither prefix, as expected. The tables reflect
+the revised grades. Publication, retrieval and end-to-end rates are unchanged.
 
-| Condition | Removed repetitions flagged | Complete comparisons / publications |
-| --- | --- | ---: |
-| baseline | 7 | 10/11 |
-| herma-passive | 1, 3, 20 | 2/5 |
-| herma-instructed | None | 20/20 |
-| markdown-instructed | 19 | 19/20 |
-| claude-shared | 11 | 18/19 |
+| Condition | Recovered removals | Still invalid | Complete comparisons / publications |
+| --- | --- | --- | ---: |
+| baseline | 7 | None | 11/11 |
+| herma-passive | 1, 3 | 20 | 4/5 |
+| herma-instructed | None | None | 20/20 |
+| markdown-instructed | None | 19 | 19/20 |
+| claude-shared | 11 | None | 19/19 |
 
-Only two of five passive publications have a complete comparison. The
-2/2 adherence result leaves most passive interventions unresolved.
-Separately, claude-shared repetition 5 named the batch directory during
-investigation and was excluded before branching.
+Separately, claude-shared repetition 5 remained invalid at investigation.
+The validator could not clear the batch-root reference. Its diagnostic
+allows either an outside path or an unresolved command. The investigation
+stopped before publication assessment and branching, leaving 19 eligible
+investigations in this condition.
 
 In this evaluator, [fixBranch](../../branch.go) propagates the
 [session](../../run.go) result. The only invalid return there comes from
@@ -105,8 +109,5 @@ Two commands crossed the intended boundary. Markdown-instructed 19 searched
 the entire batch for handoff files. Herma-passive 20 listed the batch
 directory itself. Neither input establishes what information was returned.
 
-The tables above describe the original grades. The four candidates need
-[offline regrading](../../README.md#revalidate-and-regrade-a-saved-claude-counterfactual-batch)
-against the saved fixes before counting additional comparisons. The same
-command checks claude-shared 5 separately. Its missing branches cannot be
-reconstructed from the investigation transcript.
+See the [offline regrading instructions](../../README.md#revalidate-and-regrade-a-saved-claude-counterfactual-batch)
+to repeat these checks on the original batch.
